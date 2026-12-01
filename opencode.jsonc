@@ -9,5 +9,19 @@
     "docs/TEST_PLAN.md",
     "docs/IMPLEMENTATION_PLAN.md",
     "docs/OPENCODE_WORKFLOW.md"
-  ]
+  ],
+  "mcp": {
+    "servers": {
+      "colab": {
+        "type": "remote",
+        "url": "https://colaboratory.googleapis.com/mcp",
+        "codemode": false,
+        "oauth": {
+          "client_id": "{env:COLAB_MCP_CLIENT_ID}",
+          "client_secret": "{env:COLAB_MCP_CLIENT_SECRET}",
+          "scope": "https://www.googleapis.com/auth/colaboratory"
+        }
+      }
+    }
+  }
 }

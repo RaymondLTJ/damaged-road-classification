@@ -215,9 +215,15 @@ and removes each nested archive afterwards, so peak extra disk is one country
 (~9.9 GB for Norway) rather than the whole 13.26 GB archive.
 
 ```bash
-# tests for the converter (stdlib unittest, no pytest needed)
+# tests for the dataset tooling (stdlib unittest, no pytest needed)
+python tools/dataset/test_extract_rdd2022.py
 python tools/dataset/test_rdd2022_to_yolo.py
+python tools/train/test_colab_pipeline.py
 ```
+
+Training itself runs on Google Colab (ADR-007): see `tools/train/README.md`.
+Report any resulting metrics as **RDD2022 val metrics only**, never as
+Indonesian-road performance.
 
 `datasets/` is git-ignored (`.gitignore`), so no images, annotations, or
 derived labels are ever committed.
