@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "docs/PRD.md",
+    "docs/REQUIREMENTS.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DATA_MODEL.md",
+    "docs/API_CONTRACT.md",
+    "docs/TEST_PLAN.md",
+    "docs/IMPLEMENTATION_PLAN.md",
+    "docs/OPENCODE_WORKFLOW.md"
+  ]
+}

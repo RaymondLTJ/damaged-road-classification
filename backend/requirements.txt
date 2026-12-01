@@ -1,0 +1,19 @@
+# Install a PyTorch build suitable for your CPU/CUDA environment first:
+# https://pytorch.org/get-started/locally/
+
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic-settings
+
+sqlalchemy
+
+ultralytics
+opencv-python
+Pillow
+
+# Optional PDF generation; keep only if the PDF feature is implemented.
+reportlab
+
+pytest
+httpx
