@@ -268,8 +268,16 @@ def cmd_train(args) -> int:
     device, description = gpu_device()
     print(f"device: {device} ({description})")
 
-    cmd = [
-        sys.executable, "-m", "ultralytics", "detect", "train",
+    # ultralytics 8.4 dropped `python -m ultralytics`, so launch through the
+    # `yolo` console script when present, else through cfg.entrypoint().
+    yolo_bin = shutil.which("yolo")
+    launcher = [yolo_bin] if yolo_bin else [
+        sys.executable, "-c",
+        "import sys; from ultralytics.cfg import entrypoint; "
+        "sys.argv = ['yolo'] + sys.argv[1:]; sys.exit(entrypoint())",
+    ]
+    cmd = launcher + [
+        "detect", "train",
         f"model={args.model}",
         f"data={loc['dataset_yaml']}",
         f"epochs={args.epochs}",
@@ -298,10 +306,22 @@ def cmd_train(args) -> int:
     return 0
 
 
+def find_run_dir(runs: Path, name: str) -> Path:
+    """Locate a training run directory across ultralytics versions.
+
+    Older releases wrote ``runs/detect/<name>``; current ones (8.4.x) write
+    ``runs/<name>`` directly, so check both instead of hardcoding one.
+    """
+    for candidate in (runs / "detect" / name, runs / name):
+        if candidate.is_dir():
+            return candidate
+    return runs / "detect" / name  # neither exists yet; keep the classic path
+
+
 def cmd_status(args) -> int:
     """Report running/finished state, latest metrics, and a log tail."""
     loc = paths_for(args.work)
-    run_dir = loc["runs"] / "detect" / args.name
+    run_dir = find_run_dir(loc["runs"], args.name)
     results = run_dir / "results.csv"
 
     pid = 0
@@ -335,7 +355,7 @@ def cmd_status(args) -> int:
 def cmd_collect(args) -> int:
     """Copy best.pt out of the run directory and report honest metrics."""
     loc = paths_for(args.work)
-    run_dir = loc["runs"] / "detect" / args.name
+    run_dir = find_run_dir(loc["runs"], args.name)
     best = run_dir / "weights" / "best.pt"
     if not best.is_file():
         print(f"best.pt not found at {best}")
@@ -393,7 +413,8 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--seed", type=int, default=20221029,
                        help="Matches the dataset split seed in manifest.json")
     train.add_argument("--name", default="roadwatch",
-                       help="Run name under runs/detect/<name>/")
+                       help="Run name; results land in runs/<name>/ "
+                            "(older ultralytics: runs/detect/<name>/)")
 
     status = sub.add_parser("status", help="Show progress, metrics and log tail")
     status.add_argument("--name", default="roadwatch")
