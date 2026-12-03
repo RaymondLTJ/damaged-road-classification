@@ -1,12 +1,17 @@
 """Repository for ``processing_jobs`` rows."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, time, timedelta, timezone
 
-from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session, selectinload
 
-from app.models import ProcessingJob
+from app.models import Detection, ProcessingJob, Upload
+
+
+def _start_of_day(day: date) -> datetime:
+    """Midnight UTC of *day* (storage timestamps are UTC-aware)."""
+    return datetime.combine(day, time.min, tzinfo=timezone.utc)
 
 
 def add_job(
@@ -104,3 +109,51 @@ def fail_interrupted_jobs(session: Session, *, failed_at: datetime) -> int:
     )
     session.flush()
     return result.rowcount or 0
+
+
+def list_history(
+    session: Session,
+    *,
+    file_type: str | None = None,
+    status: str | None = None,
+    class_label: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[ProcessingJob], int]:
+    """Filtered history page: newest jobs first, plus the total match count.
+
+    ``class_label`` keeps only jobs that have at least one detection of that
+    class; ``date_from``/``date_to`` filter the upload day (inclusive, UTC).
+    """
+    stmt = select(ProcessingJob)
+    if file_type is not None or date_from is not None or date_to is not None:
+        stmt = stmt.join(Upload, Upload.id == ProcessingJob.upload_id)
+
+    if file_type is not None:
+        stmt = stmt.where(Upload.file_type == file_type)
+    if status is not None:
+        stmt = stmt.where(ProcessingJob.status == status)
+    if date_from is not None:
+        stmt = stmt.where(Upload.created_at >= _start_of_day(date_from))
+    if date_to is not None:
+        stmt = stmt.where(Upload.created_at < _start_of_day(date_to + timedelta(days=1)))
+    if class_label is not None:
+        stmt = stmt.where(
+            select(Detection.id)
+            .where(
+                Detection.job_id == ProcessingJob.id,
+                Detection.class_label == class_label,
+            )
+            .exists()
+        )
+
+    total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rows = session.scalars(
+        stmt.options(selectinload(ProcessingJob.upload))
+        .order_by(ProcessingJob.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return list(rows), total

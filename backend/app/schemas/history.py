@@ -43,3 +43,23 @@ class HistoryDetailOut(BaseModel):
     original_media_url: str
     annotated_media_url: str | None = None  # null for video/failed jobs
     detections: list[DetectionOut]
+
+
+class HistoryListItem(BaseModel):
+    """One row of the history list."""
+
+    job_id: str
+    status: str
+    created_at: datetime
+    error: JobError | None = None
+    summary: DetectionSummary
+    upload: HistoryUploadInfo
+
+
+class HistoryListOut(BaseModel):
+    """GET /api/v1/history list response (contract section 4)."""
+
+    items: list[HistoryListItem]
+    total: int
+    limit: int
+    offset: int

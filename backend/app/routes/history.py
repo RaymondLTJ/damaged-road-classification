@@ -1,7 +1,10 @@
 """History endpoints — request parsing and response mapping only."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, ErrorCodes
@@ -9,11 +12,78 @@ from app.db import get_db
 from app.repositories import detections as detections_repo
 from app.repositories import jobs as jobs_repo
 from app.repositories import uploads as uploads_repo
-from app.schemas.history import HistoryDetailOut, HistoryUploadInfo, JobError
+from app.schemas.history import (
+    HistoryDetailOut,
+    HistoryListItem,
+    HistoryListOut,
+    HistoryUploadInfo,
+    JobError,
+)
 from app.schemas.uploads import DetectionOut, DetectionSummary
 from app.services import storage
 
 router = APIRouter(prefix="/api/v1", tags=["history"])
+
+
+def _upload_info(upload) -> HistoryUploadInfo:
+    return HistoryUploadInfo(
+        upload_id=upload.id,
+        original_filename=upload.original_filename,
+        file_type=upload.file_type,
+        file_size_bytes=upload.file_size_bytes,
+        road_name=upload.road_name,
+        city=upload.city,
+        latitude=upload.latitude,
+        longitude=upload.longitude,
+        notes=upload.notes,
+        created_at=upload.created_at,
+    )
+
+
+@router.get("/history", response_model=HistoryListOut)
+def list_history(
+    file_type: Literal["image", "video"] | None = Query(None),
+    status: Literal["queued", "processing", "completed", "failed", "cancelled"]
+    | None = Query(None),
+    class_label: Literal["crack", "pothole"] | None = Query(None),
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_db),
+) -> HistoryListOut:
+    """Paginated, filterable history list (contract section 4)."""
+    jobs, total = jobs_repo.list_history(
+        session,
+        file_type=file_type,
+        status=status,
+        class_label=class_label,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+    )
+    summaries = detections_repo.summarize_jobs(session, [job.id for job in jobs])
+
+    items = [
+        HistoryListItem(
+            job_id=job.id,
+            status=job.status,
+            created_at=job.created_at,
+            error=JobError(code=job.error_code, message=job.error_message)
+            if job.error_code
+            else None,
+            summary=DetectionSummary(
+                **summaries.get(
+                    job.id,
+                    {"total_detections": 0, "crack": 0, "pothole": 0},
+                )
+            ),
+            upload=_upload_info(job.upload),
+        )
+        for job in jobs
+    ]
+    return HistoryListOut(items=items, total=total, limit=limit, offset=offset)
 
 
 @router.get("/history/{job_id}", response_model=HistoryDetailOut)
@@ -52,18 +122,7 @@ def get_history_detail(job_id: str, session: Session = Depends(get_db)) -> Histo
             crack=counts["crack"],
             pothole=counts["pothole"],
         ),
-        upload=HistoryUploadInfo(
-            upload_id=upload.id,
-            original_filename=upload.original_filename,
-            file_type=upload.file_type,
-            file_size_bytes=upload.file_size_bytes,
-            road_name=upload.road_name,
-            city=upload.city,
-            latitude=upload.latitude,
-            longitude=upload.longitude,
-            notes=upload.notes,
-            created_at=upload.created_at,
-        ),
+        upload=_upload_info(upload),
         original_media_url=storage.media_url(upload.file_path),
         annotated_media_url=storage.media_url(job.annotated_path)
         if job.annotated_path
