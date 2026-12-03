@@ -1,0 +1,32 @@
+"""Repository for ``detections`` rows."""
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from app.models import Detection
+
+
+def add_detections(session: Session, job_id: str, predictions: list[dict]) -> list[Detection]:
+    """Insert one row per prediction and return the persisted models.
+
+    Each prediction dict comes from ``services.inference.run_inference``.
+    Still images have ``frame_index``/``timestamp_seconds`` = None.
+    """
+    rows = [
+        Detection(
+            job_id=job_id,
+            class_label=prediction["class_label"],
+            confidence_score=prediction["confidence_score"],
+            bbox_x1=prediction["bbox"]["x1"],
+            bbox_y1=prediction["bbox"]["y1"],
+            bbox_x2=prediction["bbox"]["x2"],
+            bbox_y2=prediction["bbox"]["y2"],
+            frame_index=None,
+            timestamp_seconds=None,
+            snapshot_path=None,
+        )
+        for prediction in predictions
+    ]
+    session.add_all(rows)
+    session.flush()
+    return rows

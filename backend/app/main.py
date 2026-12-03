@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.db import init_db
-from app.routes import health, media
+from app.routes import health, media, uploads
 from app.services.storage import ensure_storage_dirs
 
 logging.basicConfig(
@@ -54,6 +54,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(media.router)
+    app.include_router(uploads.router)
     return app
 
 
