@@ -1,57 +1,271 @@
-# RoadWatch Indonesia — OpenCode Documentation Kit
+# RoadWatch Indonesia
 
-Dokumentasi ini menjadi sumber acuan untuk membangun MVP RoadWatch Indonesia secara lokal menggunakan OpenCode.
+A **local-first** web app for screening road damage from images and videos. It
+draws bounding boxes for two classes — `crack` and `pothole` — using a
+custom-trained YOLOv8 model, and stores every run in SQLite so results can be
+reviewed, filtered, and exported.
 
-## Scope MVP
+Everything runs on one computer: no cloud services, no login, no data leaves
+your machine. Detection output is a **screening aid**, not an inspection
+certificate or a severity score.
 
-- Upload gambar jalan (JPG/JPEG/PNG).
-- Upload video jalan (MP4) dan ekstraksi frame.
-- Deteksi `crack` dan `pothole` menggunakan custom-trained YOLOv8 model.
-- Menyimpan upload, job, dan hasil deteksi ke SQLite.
-- Menyimpan media dan snapshot ke local filesystem.
-- Dashboard riwayat deteksi dan ekspor CSV/PDF.
-- Simulated RTSP CCTV dengan FFmpeg + MediaMTX sebagai fitur tambahan setelah alur upload stabil.
+> **Status:** image upload → detection, MP4 video processing, history with
+> filters and detail, CSV export, and a dashboard are implemented.
+> The optional simulated RTSP CCTV demo and PDF export are **on hold**.
 
-## Buka project di OpenCode
+---
 
-1. Ekstrak folder ini atau salin dokumennya ke root repository project.
-2. Pastikan `AGENTS.md` dan `opencode.jsonc` berada di root repository.
-3. Buka terminal di root repository.
-4. Jalankan `opencode`.
-5. Mulai dengan membaca `docs/OPENCODE_WORKFLOW.md`, lalu minta agent mengerjakan Phase 0 dan Phase 1 secara bertahap.
+## Quick start (Windows PowerShell)
 
-OpenCode membaca `AGENTS.md` sebagai instruksi project. `opencode.jsonc` mendaftarkan dokumen spesifikasi lain melalui properti `instructions`.
+### Prerequisites
 
-## Urutan dokumen
+- Python 3.11+ (developed and tested on 3.14, CPU-only)
+- Node.js 18+ and npm
+- Git
 
-| Dokumen | Isi |
+Open **two** terminals: one for the backend, one for the frontend.
+
+### 1. Backend
+
+```powershell
+cd backend
+
+# Create and activate a virtual environment
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+
+# Install dependencies (CPU PyTorch is fine for the MVP)
+pip install -r requirements.txt
+
+# Create your local config from the template
+Copy-Item ..\.env.example .env
+
+# Put the trained weights here (git-ignored):
+#   backend\models\best.pt  ->  models\best.pt from this folder
+
+# Run the API on loopback only
+uvicorn app.main:app --reload --port 8000
+```
+
+- Health: <http://127.0.0.1:8000/health>
+- Interactive API docs: <http://127.0.0.1:8000/docs>
+
+The database file and storage folders are created automatically on first
+start.
+
+### 2. Frontend
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>. The frontend talks to `http://127.0.0.1:8000`
+by default; override with `VITE_API_ORIGIN` if needed.
+
+### macOS / Linux
+
+Same steps, with these differences:
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp ../.env.example .env
+uvicorn app.main:app --reload --port 8000
+```
+
+---
+
+## The model (`best.pt`)
+
+- Default path: `backend/models/best.pt` (override with `MODEL_PATH`).
+- It is **git-ignored** — weights are never committed.
+- If the file is **missing**, the app still starts. `/health` reports
+  `model_available: false`, and inference returns a structured
+  `MODEL_NOT_AVAILABLE` error. The app **never** substitutes a generic COCO
+  model or fabricates detections.
+- Only predictions whose labels are `crack` or `pothole` are stored. Any other
+  class from the model is skipped and logged — never silently relabelled.
+- **Confidence is not severity.** A high confidence means the model is sure it
+  found a crack/pothole, not that the damage is severe.
+
+### Where the weights come from
+
+The baseline model is fine-tuned on **RDD2022** (Road Damage Dataset 2022),
+mapped to two classes: `crack` and `pothole`. Training happens on a temporary
+Google Colab GPU, not on your machine. See
+[`tools/train/README.md`](tools/train/README.md) and
+[`docs/DATASET_RDD2022.md`](docs/DATASET_RDD2022.md).
+
+**Important limitations** (also in `docs/DATASET_RDD2022.md` §6):
+
+- RDD2022 has **no Indonesian coverage**. Metrics from it do **not** justify
+  claims about Indonesian roads. A held-out Indonesian test set is still
+  needed before reporting thesis-level metrics.
+- RDD2022 is dashcam/phone/drone imagery; the app also handles uploaded media
+  whose camera angle, height, lighting, and compression differ.
+- Report only RDD2022 validation metrics, clearly labelled as such. Do not
+  invent precision/recall/mAP numbers.
+
+---
+
+## What you can do
+
+| Page | What it does |
 |---|---|
-| `AGENTS.md` | Aturan kerja coding agent dan keputusan arsitektur yang tidak boleh berubah sembarangan. |
-| `docs/PRD.md` | Masalah, pengguna, tujuan, scope, dan alur produk. |
-| `docs/REQUIREMENTS.md` | Functional requirements, non-functional requirements, dan acceptance criteria. |
-| `docs/ARCHITECTURE.md` | Diagram komponen, data flow, struktur folder, dan batas tanggung jawab. |
-| `docs/DATA_MODEL.md` | Entitas, kolom, relasi, dan indeks SQLite. |
-| `docs/API_CONTRACT.md` | Endpoint FastAPI, payload, status, dan format error. |
-| `docs/TEST_PLAN.md` | Unit, integration, manual, dan acceptance testing. |
-| `docs/IMPLEMENTATION_PLAN.md` | Tahapan implementasi yang aman untuk vibecoding. |
-| `docs/OPENCODE_WORKFLOW.md` | Prompt siap pakai untuk OpenCode. |
+| **Dashboard** | Upload / completed / failed counts, crack & pothole totals, five most recent runs, and system/model status. |
+| **Upload** | Upload a JPG/JPEG/PNG (runs inference immediately) or an MP4 (queues a background job). Optional road name, city, lat/long, notes. |
+| **Processing** | Polls a video job's status and progress. |
+| **Result detail** | Shows the annotated image or processed video, per-frame detections, and safe media links. |
+| **History** | Filter by media type, status, class, and date range; open any run. |
+| **Reports** | Download detections as CSV. |
 
-## Keputusan teknologi
+---
 
-| Layer | Teknologi |
+## Configuration
+
+Copy `.env.example` → `backend/.env` and edit as needed. The backend reads
+`backend/.env`, and relative paths resolve against `backend/`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `API_HOST` / `API_PORT` | `127.0.0.1` / `8000` | Bind address (loopback by default). |
+| `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed CORS origin. |
+| `DATABASE_URL` | `sqlite:///./database/roadwatch.db` | SQLite location. |
+| `STORAGE_ROOT` | `./storage` | Media root (uploads + results). |
+| `MAX_IMAGE_SIZE_MB` | `15` | Image upload limit. |
+| `MAX_VIDEO_SIZE_MB` | `250` | Video upload limit. |
+| `MAX_VIDEO_DURATION_SECONDS` | `300` | Video duration limit. |
+| `MODEL_PATH` | `./models/best.pt` | YOLO weights. |
+| `CONFIDENCE_THRESHOLD` | `0.25` | Minimum prediction confidence. |
+| `IMAGE_SIZE` | `640` | Inference image size. |
+| `VIDEO_SAMPLING_INTERVAL_SECONDS` | `1.0` | One inference frame per second by default. |
+| `VIDEO_MAX_SIDE` | `1280` | Downscale longer video side before inference. |
+| `MAX_CONCURRENT_VIDEO_JOBS` | `1` | Bounded worker count. |
+| `ENABLE_RTSP_DEMO` / `RTSP_DEMO_URL` | `false` / local URL | Reserved for the optional RTSP demo (not active). |
+
+Never commit `backend/.env`, `best.pt`, datasets, the runtime `.db`, or local
+media — `.gitignore` already covers them.
+
+---
+
+## How it works
+
+```text
+React (Vite, :5173)  ──HTTP──>  FastAPI (:8000)
+                                  ├─ routes/        thin HTTP handlers
+                                  ├─ services/      validation, inference, video jobs, storage
+                                  ├─ repositories/  SQLAlchemy queries
+                                  ├─ models/        SQLite tables
+                                  └─ schemas/       Pydantic request/response
+                       SQLite  <──┘
+                       Filesystem (backend/storage)  <──┘
+```
+
+- **Image flow:** validate extension/MIME/size/decode → save original → run
+  YOLO → save annotated image → persist upload, job, detections → return
+  summary + media URLs.
+- **Video flow:** validate → save → probe duration → create `queued` job →
+  return `202` immediately. A single daemon worker thread samples frames
+  (OpenCV), runs inference, saves only frames **with** detections, commits
+  progress per frame, and marks the job `completed` or `failed`.
+- **Restart behaviour:** jobs left `queued`/`processing` by a previous run are
+  marked `failed` on startup, so the UI never shows a stuck job as if it were
+  still running.
+
+Media is served only through a controlled route that resolves paths inside
+`STORAGE_ROOT`; the API never returns absolute filesystem paths.
+
+---
+
+## Project layout
+
+```text
+backend/
+  app/
+    core/           settings, errors, logging
+    db.py           SQLAlchemy engine/session + init
+    models/         uploads, processing_jobs, detections
+    repositories/   query helpers (history, dashboard, detections, jobs)
+    routes/         health, uploads, jobs, history, dashboard, reports, media
+    schemas/        Pydantic models
+    services/       image pipeline, inference, video probe/worker, storage
+  models/best.pt    local weights (git-ignored)
+  storage/          uploads/ results/ reports/ temp/ (git-ignored)
+  database/         roadwatch.db (git-ignored)
+  tests/            pytest suite
+frontend/
+  src/
+    api/client.js   axios + media URL + error-envelope helpers
+    components/     layout
+    pages/          Dashboard, Upload, Processing, ResultDetail, History
+docs/               PRD, requirements, architecture, data model, API contract, ...
+tools/train/        Colab training pipeline
+datasets/           RDD2022 conversion output (git-ignored)
+```
+
+---
+
+## Testing
+
+Backend (from `backend/`, with the venv active):
+
+```powershell
+pytest -q
+```
+
+Frontend (from `frontend/`):
+
+```powershell
+npm run build     # production build; fails on compile errors
+npm run dev       # manual checks in the browser
+```
+
+There is no frontend test runner configured yet; verify UI states manually
+(loading, empty, success, error) against `docs/TEST_PLAN.md` §4.
+
+---
+
+## Known limitations
+
+- **Single-user, local only.** No authentication, no multi-tenancy. The API
+  binds to `127.0.0.1`; do not expose it on `0.0.0.0` without reviewing
+  security.
+- **Video jobs are in-process.** Stopping the backend interrupts a running
+  job; on restart it is marked `failed` (never silently "completed").
+- **RTSP / MediaMTX** is not wired up yet. When added, only explicitly
+  configured local/demo or owner-approved sources are allowed — no CCTV
+  discovery, scraping, network scanning, or auth bypass. Demo footage must be
+  labelled `SIMULATION`.
+- **PDF export** is not implemented; CSV is the supported export.
+- **Exact damage geolocation** is out of scope. Camera coordinates identify
+  the camera's coverage area, not the precise pothole location.
+- **No face, plate, or person recognition** — this is not a surveillance tool.
+- **Dataset gap:** see the RDD2022 limitations above. The model is evaluated on
+  non-Indonesian imagery; do not overstate its real-world accuracy.
+
+---
+
+## Documentation
+
+| Document | Contents |
 |---|---|
-| Frontend | React + Vite + Tailwind CSS |
-| Backend | FastAPI + Pydantic |
-| AI | PyTorch + Ultralytics YOLOv8 |
-| Image/video | OpenCV + FFmpeg |
-| Database | SQLite + SQLAlchemy |
-| Local media | Filesystem |
-| Optional RTSP demo | MediaMTX |
+| [`AGENTS.md`](AGENTS.md) | Working rules and product decisions. |
+| [`docs/PRD.md`](docs/PRD.md) | Problem, users, goals, scope, journeys. |
+| [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) | Functional / non-functional requirements + acceptance criteria. |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, data flow, storage layout. |
+| [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) | SQLite tables and relationships. |
+| [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) | Endpoints, payloads, error format. |
+| [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) | Test strategy and manual checklist. |
+| [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) | Phased build order. |
+| [`docs/DATASET_RDD2022.md`](docs/DATASET_RDD2022.md) | Dataset source, license, mapping, limitations. |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Architecture decision records. |
 
-## Catatan penting
+## License
 
-- Project ini local-first. Tidak membutuhkan Supabase, PostgreSQL, Vercel, cloud storage, atau akun online.
-- `best.pt` adalah model custom yang harus dilatih/fine-tune untuk kelas crack dan pothole. Model COCO default tidak memenuhi kebutuhan deteksi ini.
-- Jangan commit `best.pt`, video besar, dataset, SQLite database runtime, `.env`, atau virtual environment.
-- CCTV yang bisa dilihat publik belum tentu boleh diambil frame-nya, diproses otomatis, atau disimpan. Gunakan stream hanya jika ketentuan penyedia mengizinkan tujuan tersebut. Jangan bypass login atau mencari endpoint privat.
-- Untuk MVP, gunakan file gambar/video yang kamu miliki atau dataset yang lisensinya mengizinkan penggunaan dan pemrosesan.
+See [`LICENSE`](LICENSE). The RDD2022 dataset is distributed under its own
+license (CC BY-SA 4.0 with attribution); see `docs/DATASET_RDD2022.md` §2
+before redistributing data or derived weights.
