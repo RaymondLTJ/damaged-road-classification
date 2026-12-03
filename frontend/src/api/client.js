@@ -1,10 +1,18 @@
 import axios from 'axios'
 
 // One origin for everything: /health lives at the root, the API under /api/v1.
+const API_ORIGIN = import.meta.env.VITE_API_ORIGIN || 'http://127.0.0.1:8000'
+
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_ORIGIN || 'http://127.0.0.1:8000',
+  baseURL: API_ORIGIN,
   timeout: 30000,
 })
+
+/** Prefix a backend-relative media path (e.g. /media/...) with the API origin. */
+export function mediaUrl(path) {
+  if (!path) return null
+  return API_ORIGIN + path
+}
 
 /**
  * Extract the message from the backend error envelope
