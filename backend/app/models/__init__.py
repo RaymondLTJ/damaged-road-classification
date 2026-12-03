@@ -75,6 +75,9 @@ class ProcessingJob(Base):
     model_name: Mapped[str | None] = mapped_column(String(127), nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Image jobs: relative path to the annotated result under the storage root.
+    # Video jobs leave this null — their per-frame results live in detections.snapshot_path.
+    annotated_path: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

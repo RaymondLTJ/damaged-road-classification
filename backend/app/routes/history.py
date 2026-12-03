@@ -1,0 +1,87 @@
+"""History endpoints — request parsing and response mapping only."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.core.errors import AppError, ErrorCodes
+from app.db import get_db
+from app.repositories import detections as detections_repo
+from app.repositories import jobs as jobs_repo
+from app.repositories import uploads as uploads_repo
+from app.schemas.history import HistoryDetailOut, HistoryUploadInfo, JobError
+from app.schemas.uploads import DetectionOut, DetectionSummary
+from app.services import storage
+
+router = APIRouter(prefix="/api/v1", tags=["history"])
+
+
+@router.get("/history/{job_id}", response_model=HistoryDetailOut)
+def get_history_detail(job_id: str, session: Session = Depends(get_db)) -> HistoryDetailOut:
+    """Full detail for one job: upload metadata, status, detections, media URLs.
+
+    Only safe media URLs are returned — never absolute filesystem paths.
+    """
+    job = jobs_repo.get_job(session, job_id)
+    if job is None:
+        raise AppError(
+            ErrorCodes.JOB_NOT_FOUND, "No job found with that ID.", 404
+        )
+    upload = uploads_repo.get_upload(session, job.upload_id)
+    rows = detections_repo.list_for_job(session, job_id)
+
+    counts = {"crack": 0, "pothole": 0}
+    for row in rows:
+        counts[row.class_label] = counts.get(row.class_label, 0) + 1
+
+    return HistoryDetailOut(
+        job_id=job.id,
+        status=job.status,
+        progress_percent=job.progress_percent,
+        confidence_threshold=job.confidence_threshold,
+        model_name=job.model_name,
+        sampling_interval_seconds=job.sampling_interval_seconds,
+        created_at=job.created_at,
+        started_at=job.started_at,
+        completed_at=job.completed_at,
+        error=JobError(code=job.error_code, message=job.error_message)
+        if job.error_code
+        else None,
+        summary=DetectionSummary(
+            total_detections=len(rows),
+            crack=counts["crack"],
+            pothole=counts["pothole"],
+        ),
+        upload=HistoryUploadInfo(
+            upload_id=upload.id,
+            original_filename=upload.original_filename,
+            file_type=upload.file_type,
+            file_size_bytes=upload.file_size_bytes,
+            road_name=upload.road_name,
+            city=upload.city,
+            latitude=upload.latitude,
+            longitude=upload.longitude,
+            notes=upload.notes,
+            created_at=upload.created_at,
+        ),
+        original_media_url=storage.media_url(upload.file_path),
+        annotated_media_url=storage.media_url(job.annotated_path)
+        if job.annotated_path
+        else None,
+        detections=[
+            DetectionOut(
+                id=row.id,
+                class_label=row.class_label,
+                confidence_score=row.confidence_score,
+                bbox={
+                    "x1": row.bbox_x1,
+                    "y1": row.bbox_y1,
+                    "x2": row.bbox_x2,
+                    "y2": row.bbox_y2,
+                },
+                frame_index=row.frame_index,
+                timestamp_seconds=row.timestamp_seconds,
+            )
+            for row in rows
+        ],
+    )

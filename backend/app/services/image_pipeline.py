@@ -168,7 +168,9 @@ def process_image_upload(
 
     # 7. persist detections + finish the job
     detection_rows = detections_repo.add_detections(session, job.id, predictions)
-    jobs_repo.mark_completed(session, job, completed_at=utcnow())
+    jobs_repo.mark_completed(
+        session, job, completed_at=utcnow(), annotated_path=annotated_relative
+    )
     session.commit()
 
     # 8. build the response (docs/API_CONTRACT.md section 2)

@@ -78,3 +78,27 @@ def init_db() -> None:
     if db_path is not None:
         db_path.parent.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(get_engine())
+    _ensure_added_columns(get_engine())
+
+
+def _ensure_added_columns(engine: Engine) -> None:
+    """Add columns introduced after the first schema version (SQLite MVP).
+
+    ``create_all`` only creates missing tables, so databases created before a
+    column existed need an explicit ``ALTER TABLE``. Idempotent: each addition
+    is guarded by a ``PRAGMA table_info`` check.
+    """
+    # (table, column, type) for columns added after the initial schema
+    additions = [
+        ("processing_jobs", "annotated_path", "TEXT"),
+    ]
+    with engine.begin() as conn:
+        for table, column, column_type in additions:
+            existing = {
+                row[1]
+                for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")
+            }
+            if existing and column not in existing:
+                conn.exec_driver_sql(
+                    f"ALTER TABLE {table} ADD COLUMN {column} {column_type}"
+                )

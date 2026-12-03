@@ -38,10 +38,18 @@ def get_job(session: Session, job_id: str) -> ProcessingJob | None:
     return session.scalar(select(ProcessingJob).where(ProcessingJob.id == job_id))
 
 
-def mark_completed(session: Session, job: ProcessingJob, *, completed_at: datetime) -> None:
+def mark_completed(
+    session: Session,
+    job: ProcessingJob,
+    *,
+    completed_at: datetime,
+    annotated_path: str | None = None,
+) -> None:
     job.status = "completed"
     job.progress_percent = 100
     job.completed_at = completed_at
+    if annotated_path is not None:
+        job.annotated_path = annotated_path
     session.flush()
 
 

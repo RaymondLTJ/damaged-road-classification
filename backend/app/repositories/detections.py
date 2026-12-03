@@ -1,6 +1,7 @@
 """Repository for ``detections`` rows."""
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Detection
@@ -30,3 +31,14 @@ def add_detections(session: Session, job_id: str, predictions: list[dict]) -> li
     session.add_all(rows)
     session.flush()
     return rows
+
+
+def list_for_job(session: Session, job_id: str) -> list[Detection]:
+    """All detections for a job in insertion order (frame order for video)."""
+    return list(
+        session.scalars(
+            select(Detection)
+            .where(Detection.job_id == job_id)
+            .order_by(Detection.id)
+        ).all()
+    )

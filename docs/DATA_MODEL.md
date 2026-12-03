@@ -43,6 +43,7 @@
 | model_name | TEXT NULL | Local model identifier/version |
 | error_code | TEXT NULL | Machine-readable error |
 | error_message | TEXT NULL | Safe user-facing message |
+| annotated_path | TEXT NULL | Image jobs: relative path under storage root to the annotated result. Video jobs leave this null; per-frame results use `detections.snapshot_path`. |
 | started_at | DATETIME NULL | UTC |
 | completed_at | DATETIME NULL | UTC |
 | created_at | DATETIME | UTC |

@@ -1,0 +1,49 @@
+"""Schemas for history endpoints (docs/API_CONTRACT.md section 4).
+
+Never exposes absolute filesystem paths — only safe media URLs and metadata.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel
+
+from app.schemas.uploads import DetectionOut, DetectionSummary
+
+
+class HistoryUploadInfo(BaseModel):
+    upload_id: int
+    original_filename: str
+    file_type: str  # "image" | "video"
+    file_size_bytes: int
+    road_name: str | None = None
+    city: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    notes: str | None = None
+    created_at: datetime
+
+
+class JobError(BaseModel):
+    code: str
+    message: str | None = None
+
+
+class HistoryDetailOut(BaseModel):
+    """GET /api/v1/history/{job_id} response."""
+
+    job_id: str
+    status: str
+    progress_percent: int
+    confidence_threshold: float
+    model_name: str | None = None
+    sampling_interval_seconds: float | None = None  # video only
+    created_at: datetime
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    error: JobError | None = None
+    summary: DetectionSummary
+    upload: HistoryUploadInfo
+    original_media_url: str
+    annotated_media_url: str | None = None  # null for video/failed jobs
+    detections: list[DetectionOut]
