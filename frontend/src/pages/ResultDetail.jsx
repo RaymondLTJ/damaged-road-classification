@@ -96,6 +96,7 @@ export default function ResultDetail() {
         <MediaPanel
           title="Original"
           url={mediaUrl(detail.original_media_url)}
+          fileType={upload.file_type}
           icon={<ImageIcon size={14} />}
         />
         {annotated_media_url ? (
@@ -192,8 +193,10 @@ export default function ResultDetail() {
           </div>
         )}
         <p className="mt-3 text-[11px] text-slate-400">
-          Confidence is the model&apos;s prediction confidence, not a damage severity score.
-          Coordinates are pixels in the source image (origin top-left).
+          Confidence is the model&apos;s prediction confidence, not a damage severity score.{' '}
+          {detail.upload.file_type === 'video'
+            ? 'Coordinates are pixels in the processed frame (video frames larger than 1280 px are resized first; the saved snapshot matches these coordinates).'
+            : 'Coordinates are pixels in the source image (origin top-left).'}
         </p>
       </section>
 
@@ -243,7 +246,7 @@ function StatusPill({ status }) {
   )
 }
 
-function MediaPanel({ title, url, icon }) {
+function MediaPanel({ title, url, fileType, icon }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -251,7 +254,16 @@ function MediaPanel({ title, url, icon }) {
         {title}
       </p>
       {url ? (
-        <img src={url} alt={title} className="w-full rounded-md border border-slate-100" />
+        fileType === 'video' ? (
+          // Original uploads can be MP4 — an <img> would render broken.
+          <video
+            src={url}
+            controls
+            className="w-full rounded-md border border-slate-100"
+          />
+        ) : (
+          <img src={url} alt={title} className="w-full rounded-md border border-slate-100" />
+        )
       ) : (
         <p className="text-sm text-slate-500">Unavailable.</p>
       )}
