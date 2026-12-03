@@ -40,6 +40,26 @@ def _upload_info(upload) -> HistoryUploadInfo:
     )
 
 
+def build_history_item(job, summary: dict) -> HistoryListItem:
+    """Map one job row (with ``upload`` loaded) to a list item.
+
+    Shared by the history list and the dashboard's latest-jobs section.
+    """
+    return HistoryListItem(
+        job_id=job.id,
+        status=job.status,
+        created_at=job.created_at,
+        error=JobError(code=job.error_code, message=job.error_message)
+        if job.error_code
+        else None,
+        summary=DetectionSummary(**summary),
+        upload=_upload_info(job.upload),
+    )
+
+
+_EMPTY_SUMMARY = {"total_detections": 0, "crack": 0, "pothole": 0}
+
+
 @router.get("/history", response_model=HistoryListOut)
 def list_history(
     file_type: Literal["image", "video"] | None = Query(None),
@@ -66,21 +86,7 @@ def list_history(
     summaries = detections_repo.summarize_jobs(session, [job.id for job in jobs])
 
     items = [
-        HistoryListItem(
-            job_id=job.id,
-            status=job.status,
-            created_at=job.created_at,
-            error=JobError(code=job.error_code, message=job.error_message)
-            if job.error_code
-            else None,
-            summary=DetectionSummary(
-                **summaries.get(
-                    job.id,
-                    {"total_detections": 0, "crack": 0, "pothole": 0},
-                )
-            ),
-            upload=_upload_info(job.upload),
-        )
+        build_history_item(job, summaries.get(job.id, _EMPTY_SUMMARY))
         for job in jobs
     ]
     return HistoryListOut(items=items, total=total, limit=limit, offset=offset)

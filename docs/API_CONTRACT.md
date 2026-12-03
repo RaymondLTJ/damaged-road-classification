@@ -4,7 +4,7 @@ Base URL: `http://127.0.0.1:8000/api/v1`
 
 All JSON responses use UTF-8. File endpoints use `multipart/form-data` where specified.
 
-## 1. Health and model status
+## 1. Health, model status, and dashboard
 
 ### `GET /health`
 
@@ -20,6 +20,34 @@ Response:
 ```
 
 If the model is missing, the service can still return HTTP 200 for health with `model_available: false`.
+
+### `GET /dashboard`
+
+Aggregate counters for the dashboard plus the five most recent runs.
+
+Response `200`:
+
+```json
+{
+  "uploads": 18,
+  "jobs_completed": 17,
+  "jobs_failed": 1,
+  "crack_detections": 12,
+  "pothole_detections": 5,
+  "latest_jobs": [
+    {
+      "job_id": "e1ccf173-d43b-4f85-9518-df49d9ddaa16",
+      "status": "completed",
+      "created_at": "2026-12-03T08:05:57.000000Z",
+      "error": null,
+      "summary": {"total_detections": 1, "crack": 1, "pothole": 0},
+      "upload": {"upload_id": 13, "original_filename": "road_demo_hd.mp4", "file_type": "video"}
+    }
+  ]
+}
+```
+
+`latest_jobs` items use the same shape as `GET /history` items (section 4) and are ordered newest first; the array is empty when there are no runs. The example is illustrative — do not hardcode these values.
 
 ## 2. Image upload and inference
 

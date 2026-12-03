@@ -17,7 +17,7 @@ from app.core.errors import register_exception_handlers
 from app.db import get_session_factory, init_db
 from app.models import utcnow
 from app.repositories.jobs import fail_interrupted_jobs
-from app.routes import health, history, jobs, media, reports, uploads
+from app.routes import dashboard, health, history, jobs, media, reports, uploads
 from app.services.storage import ensure_storage_dirs
 
 logging.basicConfig(
@@ -70,6 +70,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     app.include_router(health.router)
+    app.include_router(dashboard.router)
     app.include_router(media.router)
     app.include_router(uploads.router)
     app.include_router(history.router)
