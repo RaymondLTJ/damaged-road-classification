@@ -62,12 +62,15 @@ def get_model(settings: Settings | None = None):
 
 
 def run_inference(
-    image_path: Path,
+    source: Path | str | object,
     *,
     annotated_dest: Path,
     settings: Settings | None = None,
 ) -> list[dict]:
     """Detect crack/pothole on one image and write an annotated copy.
+
+    ``source`` is a file path for still images, or a BGR numpy frame for
+    video (the video worker passes sampled frames directly).
 
     Returns a list of predictions::
 
@@ -75,19 +78,24 @@ def run_inference(
          "confidence_score": 0.91,
          "bbox": {"x1": 80.0, "y1": 120.0, "x2": 240.0, "y2": 300.0}}
 
-    Coordinate convention: pixel coordinates in the *source image* space,
-    origin top-left, (x1, y1) = top-left corner, (x2, y2) = bottom-right
-    corner. Confidence is the model's prediction confidence — it is not a
-    severity score.
+    Coordinate convention: pixel coordinates in the space of *source* —
+    the original image for stills, the processed frame for video (video
+    frames larger than VIDEO_MAX_SIDE are resized first, so video boxes
+    always match the saved snapshot). Origin top-left, (x1, y1) = top-left
+    corner, (x2, y2) = bottom-right corner. Confidence is the model's
+    prediction confidence — it is not a severity score.
     """
     settings = settings or get_settings()
     model = get_model(settings)
 
     from PIL import Image  # Pillow is a hard dependency of the image flow
 
+    # numpy frames pass through untouched; paths are stringified for YOLO.
+    predict_source = str(source) if isinstance(source, Path) else source
+
     with _predict_lock:
         results = model.predict(
-            source=str(image_path),
+            source=predict_source,
             conf=settings.confidence_threshold,
             imgsz=settings.image_size,
             verbose=False,

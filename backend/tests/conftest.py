@@ -14,8 +14,9 @@ _TMP_ROOT = Path(tempfile.mkdtemp(prefix="roadwatch-tests-"))
 os.environ["STORAGE_ROOT"] = str(_TMP_ROOT / "storage")
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_ROOT / 'test.db'}"
 os.environ["MODEL_PATH"] = str(_TMP_ROOT / "models" / "best.pt")
-# Small limit so the FILE_TOO_LARGE test does not need a huge fixture.
+# Small limits so the FILE_TOO_LARGE tests do not need huge fixtures.
 os.environ["MAX_IMAGE_SIZE_MB"] = "1"
+os.environ["MAX_VIDEO_SIZE_MB"] = "1"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -57,3 +58,29 @@ def image_bytes(fmt: str = "JPEG", size: tuple[int, int] = (64, 64)) -> bytes:
     buffer = io.BytesIO()
     Image.new("RGB", size, (110, 110, 110)).save(buffer, fmt)
     return buffer.getvalue()
+
+
+def video_bytes(seconds: float = 2.0, fps: float = 8.0, size: tuple[int, int] = (64, 64)) -> bytes:
+    """Small valid MP4 (solid gray frames) for endpoint tests.
+
+    2 s at 8 fps = 16 frames; with the default 1.0 s sampling interval the
+    worker samples frames 0 and 8 (2 samples total).
+    """
+    import uuid
+
+    import cv2
+    import numpy as np
+
+    tmp = _TMP_ROOT / f"video_{uuid.uuid4().hex}.mp4"
+    writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
+    assert writer.isOpened(), "OpenCV mp4v encoder unavailable"
+    try:
+        for index in range(int(seconds * fps)):
+            frame = np.full((size[1], size[0], 3), (index * 7) % 255, dtype=np.uint8)
+            writer.write(frame)
+    finally:
+        writer.release()
+    try:
+        return tmp.read_bytes()
+    finally:
+        tmp.unlink(missing_ok=True)

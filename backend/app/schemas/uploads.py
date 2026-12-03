@@ -24,6 +24,10 @@ class DetectionOut(BaseModel):
     bbox: BBox
     frame_index: int | None = None  # null for still images
     timestamp_seconds: float | None = None
+    # Relative storage path of the annotated snapshot (null for still images
+    # without detections / frames without detections). Prefix with /media/ to
+    # fetch it; never an absolute filesystem path.
+    snapshot_path: str | None = None
 
 
 class DetectionSummary(BaseModel):
@@ -42,3 +46,15 @@ class ImageUploadOut(BaseModel):
     original_media_url: str
     annotated_media_url: str
     detections: list[DetectionOut]
+
+
+class VideoUploadOut(BaseModel):
+    """POST /api/v1/uploads/video response (docs/API_CONTRACT.md section 3).
+
+    Processing happens in a background worker; the client polls
+    GET /api/v1/jobs/{job_id} for progress.
+    """
+
+    upload_id: int
+    job_id: str
+    status: str  # always "queued" at submission

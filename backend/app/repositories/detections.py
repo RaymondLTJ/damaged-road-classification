@@ -7,11 +7,20 @@ from sqlalchemy.orm import Session
 from app.models import Detection
 
 
-def add_detections(session: Session, job_id: str, predictions: list[dict]) -> list[Detection]:
+def add_detections(
+    session: Session,
+    job_id: str,
+    predictions: list[dict],
+    *,
+    frame_index: int | None = None,
+    timestamp_seconds: float | None = None,
+    snapshot_path: str | None = None,
+) -> list[Detection]:
     """Insert one row per prediction and return the persisted models.
 
     Each prediction dict comes from ``services.inference.run_inference``.
-    Still images have ``frame_index``/``timestamp_seconds`` = None.
+    Still images leave ``frame_index``/``timestamp_seconds``/``snapshot_path``
+    null; video calls pass them per sampled frame.
     """
     rows = [
         Detection(
@@ -22,9 +31,9 @@ def add_detections(session: Session, job_id: str, predictions: list[dict]) -> li
             bbox_y1=prediction["bbox"]["y1"],
             bbox_x2=prediction["bbox"]["x2"],
             bbox_y2=prediction["bbox"]["y2"],
-            frame_index=None,
-            timestamp_seconds=None,
-            snapshot_path=None,
+            frame_index=frame_index,
+            timestamp_seconds=timestamp_seconds,
+            snapshot_path=snapshot_path,
         )
         for prediction in predictions
     ]

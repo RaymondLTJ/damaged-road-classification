@@ -15,3 +15,10 @@ class HealthOut(BaseModel):
     database: str
     model_available: bool
     model_name: str
+
+
+class JobError(BaseModel):
+    """Safe error payload attached to job/history responses."""
+
+    code: str
+    message: str | None = None

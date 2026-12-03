@@ -56,6 +56,7 @@ export default function ResultDetail() {
 
   const { upload, summary, detections, error: jobError, annotated_media_url } = detail
   const completed = detail.status === 'completed'
+  const hasSnapshots = detections.some((d) => d.snapshot_path)
 
   return (
     <div className="space-y-4">
@@ -145,6 +146,7 @@ export default function ResultDetail() {
                   {detail.upload.file_type === 'video' && (
                     <th className="py-2 pr-3">Frame / time</th>
                   )}
+                  {hasSnapshots && <th className="py-2 pr-3">Snapshot</th>}
                 </tr>
               </thead>
               <tbody>
@@ -165,6 +167,22 @@ export default function ResultDetail() {
                       <td className="py-2 pr-3 text-xs text-slate-500">
                         {d.frame_index ?? '—'}
                         {d.timestamp_seconds != null && ` · ${d.timestamp_seconds.toFixed(1)}s`}
+                      </td>
+                    )}
+                    {hasSnapshots && (
+                      <td className="py-2 pr-3 text-xs">
+                        {d.snapshot_path ? (
+                          <a
+                            href={mediaUrl('/' + d.snapshot_path)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-blue-600 hover:underline"
+                          >
+                            View
+                          </a>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                     )}
                   </tr>

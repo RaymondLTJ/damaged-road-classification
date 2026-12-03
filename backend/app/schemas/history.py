@@ -8,6 +8,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from app.schemas import JobError
 from app.schemas.uploads import DetectionOut, DetectionSummary
 
 
@@ -22,11 +23,6 @@ class HistoryUploadInfo(BaseModel):
     longitude: float | None = None
     notes: str | None = None
     created_at: datetime
-
-
-class JobError(BaseModel):
-    code: str
-    message: str | None = None
 
 
 class HistoryDetailOut(BaseModel):

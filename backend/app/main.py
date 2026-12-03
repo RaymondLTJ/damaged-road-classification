@@ -14,8 +14,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
-from app.db import init_db
-from app.routes import health, history, media, uploads
+from app.db import get_session_factory, init_db
+from app.models import utcnow
+from app.repositories.jobs import fail_interrupted_jobs
+from app.routes import health, history, jobs, media, uploads
 from app.services.storage import ensure_storage_dirs
 
 logging.basicConfig(
@@ -24,11 +26,26 @@ logging.basicConfig(
 )
 
 
+def _fail_interrupted_jobs() -> None:
+    """Surface jobs left queued/processing by a previous run as failed."""
+    session = get_session_factory()()
+    try:
+        count = fail_interrupted_jobs(session, failed_at=utcnow())
+        session.commit()
+        if count:
+            logging.getLogger("roadwatch").info(
+                "Marked %d interrupted job(s) as failed on startup", count
+            )
+    finally:
+        session.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Create database tables and storage folders before serving requests."""
     init_db()
     ensure_storage_dirs()
+    _fail_interrupted_jobs()
     yield
 
 
@@ -56,6 +73,7 @@ def create_app() -> FastAPI:
     app.include_router(media.router)
     app.include_router(uploads.router)
     app.include_router(history.router)
+    app.include_router(jobs.router)
     return app
 
 

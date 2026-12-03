@@ -81,6 +81,7 @@ def get_history_detail(job_id: str, session: Session = Depends(get_db)) -> Histo
                 },
                 frame_index=row.frame_index,
                 timestamp_seconds=row.timestamp_seconds,
+                snapshot_path=row.snapshot_path,
             )
             for row in rows
         ],

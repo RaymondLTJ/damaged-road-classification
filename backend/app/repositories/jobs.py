@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import ProcessingJob
@@ -66,3 +66,41 @@ def mark_failed(
     job.error_message = error_message
     job.completed_at = failed_at
     session.flush()
+
+
+def update_progress(
+    session: Session,
+    job: ProcessingJob,
+    *,
+    processed_frames: int,
+    total_frames: int | None = None,
+    progress_percent: int | None = None,
+) -> None:
+    """Persist frame progress so GET /jobs/{id} can show live status."""
+    job.processed_frames = processed_frames
+    if total_frames is not None:
+        job.total_frames = total_frames
+    if progress_percent is not None:
+        job.progress_percent = max(0, min(100, progress_percent))
+    session.flush()
+
+
+def fail_interrupted_jobs(session: Session, *, failed_at: datetime) -> int:
+    """Mark queued/processing jobs as failed on startup (docs/TEST_PLAN.md).
+
+    The in-process worker loses in-flight work when the app stops; surfacing
+    that as an explicit failure is better than leaving jobs stuck forever.
+    Returns the number of jobs updated.
+    """
+    result = session.execute(
+        update(ProcessingJob)
+        .where(ProcessingJob.status.in_(("queued", "processing")))
+        .values(
+            status="failed",
+            error_code="JOB_PROCESSING_FAILED",
+            error_message="Processing was interrupted by an application restart.",
+            completed_at=failed_at,
+        )
+    )
+    session.flush()
+    return result.rowcount or 0
