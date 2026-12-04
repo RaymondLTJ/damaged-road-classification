@@ -44,13 +44,6 @@ and requires **no billing account**.
    Then **fully restart OpenCode** — it reads its environment at startup.
    Never paste these values into `opencode.jsonc` or any file in this repo
    (`.gitignore` covers `.env`, but env vars are safer still).
-5. In OpenCode run **`/mcps`**, select **`colab`**, and complete the Google
-   sign-in. When it shows `connected`, I can drive Colab.
-
-**Known gotcha:** while the OAuth app is in *Testing* status Google expires
-refresh tokens after **7 days**, so you would re-sign-in weekly. Publishing the
-app removes that, but may require Google's verification — for personal use,
-weekly re-auth is usually the simpler choice.
 
 ### Configuration (already in this repo)
 
@@ -89,7 +82,7 @@ proxy, `PUT /api/contents/<path>` — never base64 through a tool call):
 /content/roadwatch/tools/train/colab_pipeline.py      # the step runner below
 ```
 
-Then each step is one short call, sized to fit the MCP `execute_code` 600 s
+Then each step is one small call, sized to fit the MCP `execute_code` 600 s
 limit:
 
 | Command | Purpose |
@@ -99,25 +92,44 @@ limit:
 | `python colab_pipeline.py deps` | `pip install ultralytics`, print torch/CUDA/device |
 | `python colab_pipeline.py train` | start training **in the background**, write `train.log` + `train.pid` |
 | `python colab_pipeline.py status` | state, latest `results.csv` metrics, log tail — returns in seconds |
+| `python colab_pipeline.py stop` | gracefully stop training at epoch boundary (SIGINT) |
 | `python colab_pipeline.py collect` | copy `best.pt` out, print size/MD5 + final metrics |
+| `python colab_pipeline.py fetch-id` | download RDDC2024-ID from Google Drive |
+| `python colab_pipeline.py build-id` | convert RDDC2024-ID 5-class → 2-class |
 
 `status` returning quickly is the point: training keeps running while we poll,
 so nothing is ever blocked on the 600 s cutoff.
 
-### The first run = smoke test (2 epochs)
+### RDDC2024-ID pipeline (Indonesian data)
+
+The B-lite fine-tuning path starts from the repo's `best.pt` (2-class smoke
+test, trained on RDD2022) and fine-tunes on RDDC2024-ID (9k+ Indonesian
+images). Class policy: RDDC2024-ID classes 0,1,2 (crack types) → `crack`
+(class 0); class 3 (pothole) → `pothole` (class 1); class 4 (Other) is
+skipped by design. Split policy: **dHash near-duplicate groups** (default
+Hamming threshold 6) never straddle train/val/test, then groups are assigned
+70/15/15, so adjacent survey frames are not split across splits.
+
+First run only (downloads and converts RDDC2024-ID):
 
 ```bash
-python colab_pipeline.py fetch
-python colab_pipeline.py build
-python colab_pipeline.py deps
-python colab_pipeline.py train --epochs 2 --model yolov8n
-python colab_pipeline.py status      # poll until outcome: completed
-python colab_pipeline.py collect
+python colab_pipeline.py fetch-id   # downloads from Google Drive
+python colab_pipeline.py build-id   # 5-class -> 2-class conversion
 ```
 
-Defaults are the smoke test (`--epochs 2`, `yolov8n`, `imgsz 640`,
-`--seed 20221029` = the dataset split seed). A real baseline is the same thing
-with `--epochs 30`.
+Then train (example: 40 epochs on RDDC2024-ID, with checkpoint backups every
+5 epochs):
+
+```bash
+python colab_pipeline.py train --dataset rddc2024id --epochs 40 \
+    --model yolov8n --resume --backup-every 5
+```
+
+Resume after disconnect: re-run setup + `train --resume`; ultralytics loads
+the latest `last.pt` from the run directory (or from Drive checkpoints saved
+with `--backup-every`). RDDC2024-ID defaults: `--split-mode hash`,
+`--train-ratio 0.7`, `--val-ratio 0.15`, `--hash-threshold 6`,
+`--seed 20240624`.
 
 `yolov8n.pt` is the **COCO-pretrained starting point for fine-tuning only** —
 it is never used for inference. The artifact RoadWatch ships is our trained
@@ -127,10 +139,46 @@ it is never used for inference. The artifact RoadWatch ships is our trained
 
 ## 3. Manual fallback (no MCP needed)
 
-If MCP auth fails, the identical steps work in a plain notebook at
-<https://colab.research.google.com/> with **Runtime → Change runtime type →
-T4 GPU**: upload the three scripts, then run the six commands above in cells.
-Only `status`/`collect` would need re-running by hand.
+### Recommended: self-contained notebook
+
+Open `tools/train/RoadWatch_Colab_Training.ipynb` in
+<https://colab.research.google.com/> and set **Runtime → Change runtime type →
+T4 GPU**. It is self-contained (no repo clone): it downloads RDDC2024-ID,
+converts 5 classes to 2, builds a dHash-grouped 70/15/15 split, fine-tunes with
+Drive checkpoint backups, evaluates on the held-out test split, and exports
+`best.pt` + metrics.
+
+#### Experiment presets (cell 2)
+
+Set one knob in cell 2 to switch between experiments — the preset overwrites
+only the values it names, then namespaces the run so runs never overwrite each
+other in Drive (`roadwatch-id-e1`, `roadwatch-id-e2`, ...):
+
+| `PRESET` | What it tests | Config |
+|---|---|---|
+| `None` | reproduce the baseline | 40 ep, 640, `lr0 0.001`, base = 2-class `best.pt` |
+| `"E1"` | is it just undertrained? | 100 ep, 640, `lr0 0.01`, `cos_lr`, base COCO `yolov8n.pt` |
+| `"E2"` | do thin cracks survive 640? | 60 ep, **960**, `batch 8`, `cos_lr` |
+| `"E3"` | is the model too small? | 60 ep, 640, **`yolov8s`**, `batch 8` |
+| `"E4"` | free data as negatives | E1 **+ the 1,947 unlabeled images** |
+| `"E5"` | is the test number honest? | E1 **+ dHash threshold 10** |
+
+Baseline measured on a T4: **40 epochs ≈ 76 min (≈114 s/epoch)**, so E1 is
+~3.2 h, E2 ~4.3 h, E3 ~5 h. Full rationale, dataset counts, and the results
+table live in `docs/MODEL_IMPROVEMENTS.md`.
+
+Only run **E4 after inspecting a sample** of the unlabeled images — some may be
+unlabeled damage, and treating those as negatives would teach the model to miss
+damage.
+
+### CLI fallback
+
+If MCP auth fails, the identical steps work with the three scripts uploaded to
+a plain notebook: run the `colab_pipeline.py` commands above in cells. Only
+`status`/`collect`/`stop` would need re-running by hand.
+
+`tools/train/RoadWatch_Training.ipynb` is the older step-by-step notebook; it
+still works but the self-contained notebook above is preferred.
 
 ---
 
@@ -139,9 +187,17 @@ Only `status`/`collect` would need re-running by hand.
 1. `collect` prints the path, size and MD5 of `best.pt`.
 2. Download it into `backend/models/best.pt` (already covered by `*.pt` in
    `.gitignore` — weights are never committed).
-3. Report metrics as **RDD2022 val metrics only**. They are not a held-out
+3. **If `imgsz` changed, set `IMAGE_SIZE` in `backend/.env` to match.** Serving
+   a 960-trained model at 640 throws the gain away.
+4. Record the run in the results table in `docs/MODEL_IMPROVEMENTS.md` — only
+   measured values, copied from the run's `<NAME>_metrics.json`.
+5. Report metrics as **RDD2022 val metrics only**. They are not a held-out
    Indonesian test set (`docs/DATASET_RDD2022.md §6.5`), and confidence is not
-   severity (`AGENTS.md`).
+   severity (`AGENTS.md`). RDDC2024-ID metrics should be reported separately as
+   held-out Indonesian test-set metrics (`mAP50`, `mAP50-95`, per-class AP,
+   confusion matrix).
+6. Keep the previous weights until the new model beats it **on the same split
+   and seed** — otherwise the comparison is meaningless.
 
 ## 5. Limits and risks
 
@@ -152,12 +208,14 @@ Only `status`/`collect` would need re-running by hand.
 | Idle disconnect | avoided — polling keeps the runtime busy |
 | Fresh runtime = empty disk | the 13.3 GB archive is re-downloaded and MD5-checked each time (Colab's network, not yours) |
 | OAuth refresh token | expires after 7 days in *Testing* status (see §1) |
-| Dataset license | CC BY-SA 4.0 + attribution, `docs/DATASET_RDD2022.md §2` |
+| Dataset license | RDDC2024-ID: MIT license; RDD2022: CC BY-SA 4.0 + attribution |
+| Checkpoint backup consumes Drive space | set `--backup-every 0` to disable if needed |
 
 ## 6. Tests
 
 ```bash
 python tools/dataset/test_extract_rdd2022.py   # layout, test/ skip, traversal guard
 python tools/dataset/test_rdd2022_to_yolo.py   # class map, box maths, split policy
+python tools/dataset/test_rddc2024id_to_yolo.py   # class map, box maths, split policy for RDDC2024-ID
 python tools/train/test_colab_pipeline.py      # checksums, metric parsing, failure exits
 ```
