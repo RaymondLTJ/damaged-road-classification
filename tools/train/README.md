@@ -156,16 +156,52 @@ other in Drive (`roadwatch-id-e1`, `roadwatch-id-e2`, ...):
 
 | `PRESET` | What it tests | Config |
 |---|---|---|
-| `None` | reproduce the baseline | 40 ep, 640, `lr0 0.001`, base = 2-class `best.pt` |
-| `"E1"` | is it just undertrained? | 100 ep, 640, `lr0 0.01`, `cos_lr`, base COCO `yolov8n.pt` |
-| `"E2"` | do thin cracks survive 640? | 60 ep, **960**, `batch 8`, `cos_lr` |
+| `"E0b"` | what is a clean, defensible baseline? | 50 ep, 640, `adamw` + `lr0 0.001`, early stop `patience 15`, base COCO `yolov8n.pt` — **run this first** |
+| `None` | use the manual knobs above | 40 ep, 640, base = whatever `BASE_WEIGHTS` resolves to |
+| `"E1"` | is it just undertrained? | 100 ep, 640, `cos_lr`, base COCO `yolov8n.pt` — **did not beat the baseline** |
+| `"E6"` | is E0's 2-epoch base the limit? | E0's config verbatim, base **YOLO12s trained on RDD2022** |
+| `"E2"` | do thin cracks survive 640? | 40 ep, **960**, `batch 8`, base = **rebase onto the E6/E0b winner first** |
 | `"E3"` | is the model too small? | 60 ep, 640, **`yolov8s`**, `batch 8` |
-| `"E4"` | free data as negatives | E1 **+ the 1,947 unlabeled images** |
-| `"E5"` | is the test number honest? | E1 **+ dHash threshold 10** |
+| `"E4"` | free data as negatives | + **the 1,947 unlabeled images** |
+| `"E5"` | is the test number honest? | **+ dHash threshold 10** |
 
-Baseline measured on a T4: **40 epochs ≈ 76 min (≈114 s/epoch)**, so E1 is
-~3.2 h, E2 ~4.3 h, E3 ~5 h. Full rationale, dataset counts, and the results
-table live in `docs/MODEL_IMPROVEMENTS.md`.
+**Run order: E0b first, then error analysis on it (free), then E6 and E2 on
+whichever base wins**, then E4/E5.
+
+**E0 is not a usable baseline.** Its `BASE_WEIGHTS="auto"` resolved to a
+2-epoch smoke-test checkpoint and its `optimizer="auto"` discarded `lr0`, so
+neither the starting weights nor the learning rate were recorded. E0b replaces
+it with an official COCO base and an explicit optimizer; compare new runs to
+E0b, never to E0.
+
+`lr0` is **inert while `optimizer="auto"`**: ultralytics ignores it entirely and
+picks its own rate (AdamW, ≈0.00167). E0 and E1 both trained at that rate — E1's
+`lr0 0.01` never took effect. E0b sets `OPTIMIZER="adamw"`, so `lr0 0.001` really
+applies there; that is a deliberate change, which is why E0b is a new baseline
+and not a rerun of E0.
+
+**Runtimes differ between runs:** E0 ran on a **T4** (114.1 s/epoch) and E1 on
+an **L4** (48.9 s/epoch) — 2.33× apart. All estimates below assume the **L4**;
+the same preset on a T4 takes ~2.3× longer.
+
+Baseline: **40 epochs ≈ 76 min on a T4 (≈114 s/epoch)**, ≈32 min on an L4.
+E6 uses YOLO12s, measured at **23.5 GFLOPs vs yolov8n's 8.9 at `imgsz 640`
+(2.64×)**, so budget roughly **~1.4 h on an L4**. Check the pace after epoch 1
+and correct the forecast. Full rationale, dataset counts, and the results table
+live in `docs/MODEL_IMPROVEMENTS.md`.
+
+**E6 downloads its base from Hugging Face** on first use (19 MB, MIT licence,
+then cached in Drive), and needs `ALLOW_FOREIGN_BASE=True` — which the preset
+sets — because that model has 5 road-damage classes rather than our 2.
+Ultralytics rebuilds the detection head, so only the backbone and neck weights
+transfer. The model card publishes **no metrics**, so E6's result must be
+measured on our held-out split before any claim is made about it.
+
+**Weigh the inference cost first:** YOLO12s is **2.64× yolov8n's compute** at
+`imgsz 640` (23.5 vs 8.9 GFLOPs), and the RoadWatch backend is **CPU-only**
+(`torch+cpu` in `backend/.venv`, running on the i7-1355U). Training speed on an
+L4 says nothing about how the app feels locally — check inference latency before
+promoting E6's weights to `backend/models/best.pt`.
 
 Only run **E4 after inspecting a sample** of the unlabeled images — some may be
 unlabeled damage, and treating those as negatives would teach the model to miss

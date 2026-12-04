@@ -1,0 +1,29 @@
+{
+  "dataset": "RDDC2024-ID (held-out test split)",
+  "preset": "E1",
+  "run_name": "roadwatch-id-e1",
+  "base_weights": "yolov8n.pt",
+  "model": "/content/runs/roadwatch-id-e1/weights/best.pt",
+  "epochs_requested": 100,
+  "imgsz": 640,
+  "batch": 16,
+  "lr0": 0.01,
+  "cos_lr": true,
+  "warmup_epochs": 3,
+  "hash_threshold": 6,
+  "include_unlabeled": false,
+  "mAP50": 0.2403606742611229,
+  "mAP50-95": 0.10170828720399575,
+  "precision": 0.3420045324807456,
+  "recall": 0.31848342820442554,
+  "per_class": {
+    "crack": {
+      "mAP50": 0.28041194168310474,
+      "mAP50-95": 0.12893479001577288
+    },
+    "pothole": {
+      "mAP50": 0.20030940683914109,
+      "mAP50-95": 0.07448178439221856
+    }
+  }
+}
