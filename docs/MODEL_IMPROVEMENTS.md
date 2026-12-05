@@ -324,9 +324,10 @@ records the runtime because the runs did not share a GPU (§4).
 
 | Preset | Base | Epochs | imgsz | mAP50 | mAP50-95 | P | R | F1 | crack mAP50 | pothole mAP50 | Wall time |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **E0b (clean baseline)** | COCO `yolov8n.pt` | 50 (all) | 640 | **0.2477** | **0.1087** | **0.3433** | 0.3053 | **0.3215** | 0.3088 | 0.1867 | 41 min (L4) |
+| **E0b (historical; pre-fix split)** | COCO `yolov8n.pt` | 50 (all) | 640 | 0.2477 | 0.1087 | 0.3433 | 0.3053 | 0.3215 | 0.3088 | 0.1867 | 41 min (L4) |
 | **E0 (legacy, non-clean)** | 2-class `best.pt` | 40 | 640 | 0.2461 | 0.1075 | 0.3190 | **0.3188** |  | **0.3114** | 0.1807 | 76 min (T4) |
 | E1 | COCO `yolov8n.pt` | 92 (of 100) | 640 | 0.2404 | 0.1017 | 0.3420 | 0.3185 |  | 0.2804 | **0.2003** | 75 min (L4) |
+| E0b-sorted-v1 (new baseline; pending) | COCO `yolov8n.pt` |  | 640 |  |  |  |  |  |  |  |  |
 | E6 |  |  |  |  |  |  |  |  |  |  |  |
 | E2 |  |  |  |  |  |  |  |  |  |  |  |
 | E3 |  |  |  |  |  |  |  |  |  |  |  |
@@ -556,18 +557,30 @@ numbers on the gallery; build the independent field-photo set; and only then
 consider re-annotating a slice of the test set. E2 and E6 stay in §4 as
 *considered and not run*, with the reason recorded.
 
-#### Open defect — the split is not reproducible across sessions
+#### Split reproducibility defect — fixed; historical baseline superseded
 
 The error analysis counted **2,743** test boxes (1,779 crack, 964 pothole);
 E0b's validator counted **2,724** (1,818, 906). Ground-truth counts cannot depend
 on the model, so the two sessions did not rebuild an identical test set.
 
-Likely cause, **not yet proven**: the converter consumes `Path.glob()` order,
-which is not sorted, before the seeded shuffle, so the same corpus can be
-assigned to train/val/test differently on a rebuild. The fix is one line (sort
-the image list before pairing), but it changes the split — every recorded number
-would then need re-running against a new reference before comparisons across the
-fix are valid. It is recorded here rather than silently applied.
+Root cause: both converters collected images from `Path.glob()` without sorting
+before constructing dHash index groups and applying the seeded shuffle. Filesystem
+glob order is not stable across sessions, so the same seed did not guarantee the
+same split. The RDDC2024-ID repository converter and the self-contained Colab
+notebook now sort image filenames (casefolded name, then original name) before
+pairing and hashing; the converter records the ordering rule in `manifest.json`.
+A regression test injects a reversed directory enumeration and asserts the split
+membership is unchanged; it fails against the pre-fix code (verified by patching
+the sort out), so it guards the invariant rather than the host filesystem's
+enumeration order.
+
+**All pre-fix RDDC2024-ID results (E0, E1, E0b, plus the E0 error analysis) are
+historical and not comparable to the corrected split.** Their measured values
+remain recorded above for traceability, but they must not be presented as
+comparable experiments or cited as the final baseline. The next baseline must
+be a fresh `E0b-sorted-v1` run from the notebook; the run has a new name to
+prevent accidental resume/overwrite of the old E0b checkpoints. No post-fix
+metrics are available yet.
 
 ## 6. Rules for a fair comparison
 

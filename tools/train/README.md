@@ -117,6 +117,15 @@ python colab_pipeline.py fetch-id   # downloads from Google Drive
 python colab_pipeline.py build-id   # 5-class -> 2-class conversion
 ```
 
+The repository converter sorts image filenames before constructing hash groups
+and records that order in `manifest.json`. The self-contained training notebook
+uses the same ordering. This is required because filesystem `glob()` order is
+not stable across runtime sessions, and image indices feed the seeded split.
+The previous E0/E1/E0b metrics were produced before this fix; do not use them as
+comparisons to a post-fix split. E0b's notebook run is namespaced
+`roadwatch-id-e0b-sorted-v1` so the clean rebaseline cannot resume or overwrite
+the historical `roadwatch-id-e0b` run.
+
 Then train (example: 40 epochs on RDDC2024-ID, with checkpoint backups every
 5 epochs):
 
@@ -159,11 +168,12 @@ limit, instead of guessing.
 
 Set one knob in cell 2 to switch between experiments — the preset overwrites
 only the values it names, then namespaces the run so runs never overwrite each
-other in Drive (`roadwatch-id-e1`, `roadwatch-id-e2`, ...):
+other in Drive (`roadwatch-id-e1`, `roadwatch-id-e2`, ...). The corrected E0b
+baseline runs under `roadwatch-id-e0b-sorted-v1`:
 
 | `PRESET` | What it tests | Config |
 |---|---|---|
-| `"E0b"` | what is a clean, defensible baseline? | 50 ep, 640, `adamw` + `lr0 0.001`, early stop `patience 15`, base COCO `yolov8n.pt` — **run this first** |
+| `"E0b"` | what is a clean, defensible baseline? | 50 ep, 640, `adamw` + `lr0 0.001`, early stop `patience 15`, base COCO `yolov8n.pt` — **historical run; rebaseline as `E0b-sorted-v1`** |
 | `None` | use the manual knobs above | 40 ep, 640, base = whatever `BASE_WEIGHTS` resolves to |
 | `"E1"` | is it just undertrained? | 100 ep, 640, `cos_lr`, base COCO `yolov8n.pt` — **did not beat the baseline** |
 | `"E6"` | is E0's 2-epoch base the limit? | E0's config verbatim, base **YOLO12s trained on RDD2022** |

@@ -189,6 +189,53 @@ class ConverterTests(unittest.TestCase):
         # All 30 frames should be distributed
         self.assertEqual(manifest["totals"]["labeled_frames"], 30)
 
+    def test_hash_split_ignores_directory_enumeration_order(self) -> None:
+        """The seeded split must not depend on the order glob() yields files.
+
+        NTFS returns names alphabetically and would hide the bug, so the
+        reversed order is injected explicitly instead of relying on the
+        filesystem (Colab's ext4 does not enumerate alphabetically).
+        """
+        from pathlib import Path as _Path
+        from unittest import mock
+        from PIL import Image
+        import random
+
+        names = [f"frame_{i:06d}.png" for i in range(12)]
+        for name in names:
+            rng = random.Random(int(name[6:12]))
+            pixels = bytes(rng.randrange(256) for _ in range(64 * 64))
+            Image.frombytes("L", (64, 64), pixels).save(self.images_dir / name)
+            self._write_label(name.replace(".png", ".txt"), ["0 0.5 0.5 0.1 0.1"])
+
+        args = [
+            "--source", str(self.src), "--output", str(self.out),
+            "--split-mode", "hash", "--hash-threshold", "6",
+            "--train-ratio", "0.7", "--val-ratio", "0.15",
+            "--seed", "123", "--mode", "copy",
+        ]
+
+        def membership() -> dict[str, list[str]]:
+            return {
+                split: sorted(p.name for p in (self.out / "images" / split).glob("*"))
+                for split in ("train", "val", "test")
+            }
+
+        self.assertEqual(self.run_converter(args), 0)
+        expected = membership()
+
+        real_glob = _Path.glob
+        reversed_order = sorted(self.images_dir.glob("*.png"), reverse=True)
+
+        def reversed_glob(path_self, pattern):
+            if path_self == self.images_dir and pattern == "*.png":
+                return iter(reversed_order)
+            return real_glob(path_self, pattern)
+
+        with mock.patch.object(_Path, "glob", reversed_glob):
+            self.assertEqual(self.run_converter(args), 0)
+        self.assertEqual(membership(), expected)
+
     def test_hash_split_groups_near_duplicates(self) -> None:
         """Test hash-based split with near-duplicate grouping."""
         # Create 10 images with varying content

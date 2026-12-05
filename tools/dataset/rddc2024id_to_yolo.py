@@ -179,6 +179,14 @@ def validate_yolo_box(parts: list[str], img_width: int, img_height: int) -> tupl
     return cx, cy, w, h
 
 
+def sorted_image_files(images_dir: Path) -> list[Path]:
+    """List supported images in a stable order before seeded splitting."""
+    image_files = []
+    for ext in (".jpg", ".jpeg", ".png", ".bmp"):
+        image_files.extend(images_dir.glob(f"*{ext}"))
+    return sorted(image_files, key=lambda p: (p.name.casefold(), p.name))
+
+
 def place_image(src: Path, dst: Path, mode: str) -> str:
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.exists():
@@ -297,10 +305,8 @@ def main() -> int:
     label_files = sorted(labels_dir.glob("*.txt"), key=lambda p: p.stem)
     labeled_stems = {p.stem for p in label_files}
 
-    # Find all images
-    image_files = []
-    for ext in (".jpg", ".jpeg", ".png", ".bmp"):
-        image_files.extend(images_dir.glob(f"*{ext}"))
+    # Find all images in a stable order before seeded split assignment.
+    image_files = sorted_image_files(images_dir)
 
     # Partition into labeled and unlabeled
     labeled_images = [p for p in image_files if p.stem in labeled_stems]
@@ -488,6 +494,7 @@ def main() -> int:
             "val_ratio": args.val_ratio,
             "hash_threshold": args.hash_threshold,
             "seed": args.seed,
+            "image_order": "filename casefold, then filename",
             "note": "Near-duplicate groups (dHash Hamming <= threshold) assigned to one split. "
                     "RDDC2024-ID does not publish video IDs; blocks are derived from filename numeric sequence. "
                     "For hash mode, groups are formed by dHash then assigned to splits by ratio.",
