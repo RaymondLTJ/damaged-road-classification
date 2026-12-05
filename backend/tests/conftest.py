@@ -60,20 +60,17 @@ def image_bytes(fmt: str = "JPEG", size: tuple[int, int] = (64, 64)) -> bytes:
     return buffer.getvalue()
 
 
-def video_bytes(seconds: float = 2.0, fps: float = 8.0, size: tuple[int, int] = (64, 64)) -> bytes:
-    """Small valid MP4 (solid gray frames) for endpoint tests.
-
-    2 s at 8 fps = 16 frames; with the default 1.0 s sampling interval the
-    worker samples frames 0 and 8 (2 samples total).
-    """
+def _encode_video(suffix: str, fourcc: str, seconds: float, fps: float,
+                  size: tuple[int, int]) -> bytes:
+    """Encode solid-gray frames with the given container/codec, return bytes."""
     import uuid
 
     import cv2
     import numpy as np
 
-    tmp = _TMP_ROOT / f"video_{uuid.uuid4().hex}.mp4"
-    writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
-    assert writer.isOpened(), "OpenCV mp4v encoder unavailable"
+    tmp = _TMP_ROOT / f"video_{uuid.uuid4().hex}{suffix}"
+    writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*fourcc), fps, size)
+    assert writer.isOpened(), f"OpenCV {fourcc}/{suffix} encoder unavailable"
     try:
         for index in range(int(seconds * fps)):
             frame = np.full((size[1], size[0], 3), (index * 7) % 255, dtype=np.uint8)
@@ -84,3 +81,17 @@ def video_bytes(seconds: float = 2.0, fps: float = 8.0, size: tuple[int, int] = 
         return tmp.read_bytes()
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def video_bytes(seconds: float = 2.0, fps: float = 8.0, size: tuple[int, int] = (64, 64)) -> bytes:
+    """Small valid MP4 (solid gray frames) for endpoint tests.
+
+    2 s at 8 fps = 16 frames; with the default 1.0 s sampling interval the
+    worker samples frames 0 and 8 (2 samples total).
+    """
+    return _encode_video(".mp4", "mp4v", seconds, fps, size)
+
+
+def webm_bytes(seconds: float = 2.0, fps: float = 8.0, size: tuple[int, int] = (64, 64)) -> bytes:
+    """Small valid WebM (VP8 frames), same sampling expectations as MP4."""
+    return _encode_video(".webm", "VP80", seconds, fps, size)

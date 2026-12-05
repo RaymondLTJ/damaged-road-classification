@@ -11,7 +11,7 @@ Priority: **P0** = required for MVP; **P1** = important after core; **P2** = opt
 | FR-003 | P0 | Backend runs the configured custom YOLO model on a valid image. |
 | FR-004 | P0 | System returns class label, confidence score, and bounding-box coordinates for each prediction. |
 | FR-005 | P0 | System saves the original image and an annotated result image locally. |
-| FR-006 | P0 | User can upload MP4 video within configured size and duration limits. |
+| FR-006 | P0 | User can upload MP4 or WebM video within configured size and duration limits. |
 | FR-007 | P0 | Backend extracts frames at a configurable interval and processes each selected frame. |
 | FR-008 | P0 | Video processing has persistent job status: queued, processing, completed, or failed. |
 | FR-009 | P0 | User can view processing progress or latest job status. |
@@ -49,7 +49,9 @@ Priority: **P0** = required for MVP; **P1** = important after core; **P2** = opt
 ## 3. Input constraints (initial defaults; configurable)
 
 - Image formats: `.jpg`, `.jpeg`, `.png`.
-- Video format: `.mp4` for MVP.
+- Video formats: `.mp4` and `.webm`. WebM is accepted because the OpenCV build
+  in `backend/.venv` was verified to decode VP8/VP9 (the containers browsers
+  produce); any other container/codec is rejected until tested the same way.
 - Default max image size: 15 MB.
 - Default max video size: 250 MB.
 - Default max video duration: 5 minutes.
@@ -82,7 +84,7 @@ Do not store severity as a derived value from confidence. For MVP, severity can 
 
 ### Video flow
 
-- Given a valid MP4, when processing starts, then a job ID is returned promptly and the job status can be polled.
+- Given a valid MP4 or WebM video, when processing starts, then a job ID is returned promptly and the job status can be polled.
 - While processing, status is `processing` and frame progress is updated where practical.
 - When processing finishes, the job is `completed`, frame count is recorded, and detections are queryable.
 - If FFmpeg/OpenCV cannot decode the video, the job becomes `failed` with a safe, actionable error.

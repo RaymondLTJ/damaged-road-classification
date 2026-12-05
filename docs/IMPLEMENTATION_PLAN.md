@@ -47,7 +47,7 @@ Exit criteria:
 ## Phase 3 — Video processing
 
 Tasks:
-- Add MP4 validation and metadata extraction.
+- Add MP4/WebM validation and metadata extraction.
 - Add bounded local job manager.
 - Extract frames by sampling interval.
 - Run inference per selected frame.

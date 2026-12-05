@@ -63,7 +63,7 @@ Do not claim the model is suitable for all Indonesian roads based on a small or 
 - [ ] Frontend can reach the backend on the configured local URL.
 - [ ] Valid image upload returns real predictions and an annotated image.
 - [ ] Invalid image is rejected with a clear message.
-- [ ] Valid MP4 creates a job and processing does not freeze health/status endpoints.
+- [ ] Valid MP4 or WebM creates a job and processing does not freeze health/status endpoints.
 - [ ] Corrupt MP4 marks the job failed.
 - [ ] Restart behavior for interrupted jobs is documented and understandable.
 - [ ] History remains available after app restart because SQLite and media are persisted.

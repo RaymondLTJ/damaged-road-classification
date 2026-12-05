@@ -9,51 +9,73 @@ Everything runs on one computer: no cloud services, no login, no data leaves
 your machine. Detection output is a **screening aid**, not an inspection
 certificate or a severity score.
 
-> **Status:** image upload → detection, MP4 video processing, history with
+> **Status:** image upload → detection, MP4/WebM video processing, history with
 > filters and detail, CSV export, and a dashboard are implemented.
 > The optional simulated RTSP CCTV demo and PDF export are **on hold**.
 
 ---
 
-## Quick start (Windows PowerShell)
+## Quick start — run it on your computer (Windows PowerShell)
 
-### Prerequisites
+You need **two terminals**: one runs the backend (API + model), the other runs
+the frontend (the web page you click on).
 
-- Python 3.11+ (developed and tested on 3.14, CPU-only)
-- Node.js 18+ and npm
-- Git
+### Before you start
 
-Open **two** terminals: one for the backend, one for the frontend.
+Check that the tools are installed. Type each command and expect a version
+number, not an error:
 
-### 1. Backend
+```powershell
+python --version    # 3.11 or newer
+node --version      # 18 or newer
+npm --version
+```
+
+- A GPU is **not** required. The backend runs on CPU; inference is slower but
+  correct.
+- Internet is only needed for `pip install` / `npm install`.
+- Keep about 1 GB free for dependencies, plus space for your own media.
+
+### Step 1 — Set up the backend (terminal 1)
 
 ```powershell
 cd backend
-
-# Create and activate a virtual environment
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-
-# Install dependencies (CPU PyTorch is fine for the MVP)
 pip install -r requirements.txt
-
-# Create your local config from the template
 Copy-Item ..\.env.example .env
+```
 
-# Put the trained weights here (git-ignored):
-#   backend\models\best.pt  ->  models\best.pt from this folder
+If PowerShell refuses to run the activation script, allow it for this window
+only, then activate again:
 
-# Run the API on loopback only
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.venv\Scripts\Activate.ps1
+```
+
+Place the trained weights at `backend\models\best.pt`. The file is git-ignored
+and is **not** included in the repository.
+
+### Step 2 — Start the API (still terminal 1)
+
+```powershell
 uvicorn app.main:app --reload --port 8000
 ```
 
-- Health: <http://127.0.0.1:8000/health>
-- Interactive API docs: <http://127.0.0.1:8000/docs>
+Leave it running. Open these two URLs to confirm it works:
 
-The database file and storage folders are created automatically on first
-start.
+| URL | Expected |
+|---|---|
+| <http://127.0.0.1:8000/health> | `"status":"ok"`, `"model_available":true` |
+| <http://127.0.0.1:8000/docs> | Interactive API docs |
 
-### 2. Frontend
+If `/health` says `"model_available":false`, the weights file is missing —
+inference will return `MODEL_NOT_AVAILABLE` instead of inventing detections.
+The database (`backend/database/roadwatch.db`) and the storage folders are
+created automatically on first start.
+
+### Step 3 — Set up and start the frontend (terminal 2)
 
 ```powershell
 cd frontend
@@ -61,12 +83,40 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173>. The frontend talks to `http://127.0.0.1:8000`
-by default; override with `VITE_API_ORIGIN` if needed.
+Open <http://localhost:5173> (use `localhost`, not `127.0.0.1` — the dev server
+binds to `localhost`). The page talks to `http://127.0.0.1:8000` by default.
+
+To point it at a different backend port:
+
+```powershell
+$env:VITE_API_ORIGIN="http://127.0.0.1:8001"
+npm run dev
+```
+
+### Step 4 — Try the app
+
+1. The **Dashboard** should show `ok` and the model name.
+2. **Upload** a JPG/JPEG/PNG → you land on the **Result detail** page with the
+   annotated image and a detection table.
+3. **Upload** an MP4 or WebM (max 250 MB, max 5 minutes) → you land on
+   **Processing**, which polls job progress until the run completes or fails.
+4. Open **History** to filter and reopen any past run; **Reports** exports CSV.
+
+Confidence in the table is the model's certainty, **not** damage severity.
+
+### Stopping and restarting
+
+Press `Ctrl+C` in each terminal. Your history survives a restart because it
+lives in SQLite and on disk. A video job that was still running when the
+backend stopped is marked `failed` on the next start (it is never shown as
+“completed”).
+
+To start over with an empty history, stop the backend and delete
+`backend\database\roadwatch.db` (and optionally `backend\storage`).
 
 ### macOS / Linux
 
-Same steps, with these differences:
+Same steps with these differences:
 
 ```bash
 cd backend
@@ -76,6 +126,21 @@ pip install -r requirements.txt
 cp ../.env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
+
+### If something goes wrong
+
+| Symptom | Fix |
+|---|---|
+| `python` / `npm` not recognised | Install Python 3.11+ (tick “Add to PATH”) or Node.js LTS, then reopen the terminal. |
+| `Activate.ps1 cannot be loaded` | Run the `Set-ExecutionPolicy -Scope Process` command above. |
+| Port 8000 already in use | Find it with `Get-NetTCPConnection -LocalPort 8000`, stop that process, or use `--port 8001` **and** set `VITE_API_ORIGIN` for the frontend. |
+| “Cannot reach the backend” in the UI | The API terminal is not running, or the frontend points at the wrong port. |
+| CORS error in the browser console | `FRONTEND_ORIGIN` in `backend\.env` must match the exact address you open (`http://localhost:5173`). Restart the backend after editing `.env`. |
+| Page is blank at `127.0.0.1:5173` | Open `http://localhost:5173` instead (Vite binds `localhost`). |
+| `model_available: false` | Copy the weights to `backend\models\best.pt`, then restart. |
+| A video is greyed out in the file picker | Only `.mp4` and `.webm` are accepted. Convert other containers (e.g. `.mov`, `.mkv`) to MP4 first. |
+| Video job ends `failed` | The container/codec could not be decoded. Re-export as MP4 (H.264) or WebM (VP8/VP9) and try again. |
+| Upload rejected as too large | Defaults are 15 MB for images and 250 MB for video; change `MAX_IMAGE_SIZE_MB` / `MAX_VIDEO_SIZE_MB` in `backend\.env`. |
 
 ---
 
@@ -117,7 +182,7 @@ Google Colab GPU, not on your machine. See
 | Page | What it does |
 |---|---|
 | **Dashboard** | Upload / completed / failed counts, crack & pothole totals, five most recent runs, and system/model status. |
-| **Upload** | Upload a JPG/JPEG/PNG (runs inference immediately) or an MP4 (queues a background job). Optional road name, city, lat/long, notes. |
+| **Upload** | Upload a JPG/JPEG/PNG (runs inference immediately) or an MP4/WebM (queues a background job). Optional road name, city, lat/long, notes. |
 | **Processing** | Polls a video job's status and progress. |
 | **Result detail** | Shows the annotated image or processed video, per-frame detections, and safe media links. |
 | **History** | Filter by media type, status, class, and date range; open any run. |

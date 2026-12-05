@@ -75,7 +75,9 @@ class Settings(BaseSettings):
 
     # Input constraints (REQUIREMENTS.md section 3)
     allowed_image_extensions: tuple[str, ...] = (".jpg", ".jpeg", ".png")
-    allowed_video_extensions: tuple[str, ...] = (".mp4",)
+    # .webm is supported because the OpenCV build in backend/.venv was verified
+    # to decode VP8/VP9 (see docs/REQUIREMENTS.md section 3).
+    allowed_video_extensions: tuple[str, ...] = (".mp4", ".webm")
 
     def model_post_init(self, __context: object) -> None:
         # Resolve paths and the sqlite URL after env values have been applied.

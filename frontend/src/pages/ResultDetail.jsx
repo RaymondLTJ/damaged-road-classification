@@ -255,7 +255,7 @@ function MediaPanel({ title, url, fileType, icon }) {
       </p>
       {url ? (
         fileType === 'video' ? (
-          // Original uploads can be MP4 — an <img> would render broken.
+          // Original uploads can be MP4/WebM — an <img> would render broken.
           <video
             src={url}
             controls

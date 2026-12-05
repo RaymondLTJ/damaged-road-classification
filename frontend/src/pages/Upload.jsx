@@ -13,7 +13,7 @@ import { api, apiErrorMessage } from '../api/client'
 // Mirror of backend defaults (docs/REQUIREMENTS.md section 3).
 // The backend re-validates everything — these checks only give faster feedback.
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png']
-const VIDEO_EXTENSIONS = ['.mp4']
+const VIDEO_EXTENSIONS = ['.mp4', '.webm']
 const MAX_IMAGE_MB = 15
 const MAX_VIDEO_MB = 250
 
@@ -62,7 +62,7 @@ export default function Upload() {
     const type = detectType(chosen.name)
     if (!type) {
       setError({
-        message: 'Please choose a JPG, JPEG, PNG image or an MP4 video.',
+        message: 'Please choose a JPG, JPEG, PNG image or an MP4/WebM video.',
         code: null,
       })
       event.target.value = ''
@@ -167,12 +167,12 @@ export default function Upload() {
           <label className="block text-xs font-medium text-slate-600">
             Media file{' '}
             <span className="text-slate-400">
-              (JPG / JPEG / PNG max {MAX_IMAGE_MB} MB · MP4 max {MAX_VIDEO_MB} MB)
+              (JPG / JPEG / PNG max {MAX_IMAGE_MB} MB · MP4/WebM max {MAX_VIDEO_MB} MB)
             </span>
           </label>
           <input
             type="file"
-            accept=".jpg,.jpeg,.png,.mp4,image/jpeg,image/png,video/mp4"
+            accept=".jpg,.jpeg,.png,.mp4,.webm,image/jpeg,image/png,video/mp4,video/webm"
             onChange={handleFileChange}
             className="mt-1 block w-full rounded-md border border-slate-300 text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-200"
           />
@@ -275,7 +275,7 @@ export default function Upload() {
             <li className="flex gap-2">
               <Video size={15} className="mt-0.5 shrink-0 text-slate-400" />
               <span>
-                <strong>MP4 videos</strong> (max 5 minutes) run as a background job: frames are
+                <strong>MP4/WebM videos</strong> (max 5 minutes) run as a background job: frames are
                 sampled at your interval, with live progress you can watch or refresh.
               </span>
             </li>

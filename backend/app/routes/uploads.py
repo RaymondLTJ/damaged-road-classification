@@ -51,7 +51,7 @@ def upload_video(
     session: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> VideoUploadOut:
-    """Validate an MP4 and queue it for background processing (202)."""
+    """Validate an MP4/WebM and queue it for background processing (202)."""
     payload = process_video_upload(
         file,
         session=session,

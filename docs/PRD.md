@@ -67,7 +67,7 @@ Single-user local application. Authentication dan role management tidak wajib. J
 
 ### Journey B — Video upload
 
-1. Pengguna memilih file MP4.
+1. Pengguna memilih file MP4 atau WebM.
 2. Sistem memvalidasi ukuran, durasi, dan format video.
 3. Pengguna menentukan sampling interval atau memakai default.
 4. Backend mengekstrak frame dan menjalankan inference pada setiap frame terpilih.

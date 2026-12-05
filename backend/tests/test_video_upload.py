@@ -13,7 +13,7 @@ from sqlalchemy import select
 from app.core.config import Settings, get_settings
 from app.db import get_session_factory
 from app.models import Detection, ProcessingJob
-from tests.conftest import video_bytes
+from tests.conftest import video_bytes, webm_bytes
 from tests.test_image_upload import _cleanup_rows, _db_counts
 
 
@@ -101,6 +101,35 @@ def test_video_upload_completes_with_mocked_inference(client, app, tmp_path, mon
             assert row.snapshot_path.startswith("results/annotated_frames/")
             snapshot = get_settings().storage_root / row.snapshot_path
             assert snapshot.is_file()
+    finally:
+        session.close()
+
+    _cleanup_rows()
+
+
+def test_webm_upload_completes_with_mocked_inference(
+    client, app, tmp_path, monkeypatch
+) -> None:
+    """WebM is accepted only because this OpenCV build decodes VP8/VP9."""
+    _override_model(app, tmp_path)
+    _mock_inference(monkeypatch)
+
+    response = post_video(client, webm_bytes(), filename="clip.webm", mime="video/webm")
+    assert response.status_code == 202, response.text
+    job_id = response.json()["job_id"]
+
+    status = _poll_terminal(client, job_id)
+    assert status["status"] == "completed", status
+    assert status["progress_percent"] == 100
+    assert status["processed_frames"] == 2
+    assert status["summary"] == {"total_detections": 2, "crack": 0, "pothole": 2}
+    assert status["error"] is None
+
+    session = get_session_factory()()
+    try:
+        job = session.scalar(select(ProcessingJob).where(ProcessingJob.id == job_id))
+        assert job.upload.mime_type == "video/webm"
+        assert job.upload.stored_filename.endswith(".webm")
     finally:
         session.close()
 

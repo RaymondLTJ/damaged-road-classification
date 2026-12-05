@@ -10,7 +10,7 @@ You are working on **RoadWatch Indonesia**, a local-first academic MVP for detec
 - AI: PyTorch + Ultralytics YOLO, loaded from a local model file such as `backend/models/best.pt`.
 - Database: SQLite using SQLAlchemy.
 - Media storage: local filesystem under `backend/storage/`; store paths and metadata in SQLite, never binary video/image blobs in the database.
-- Main input modes: image upload (JPG/JPEG/PNG) and video upload (MP4; other formats only if tested).
+- Main input modes: image upload (JPG/JPEG/PNG) and video upload (MP4/WebM; other formats only if tested).
 - Additional/demo input mode: local simulated RTSP stream using FFmpeg + MediaMTX. This is optional and must not block image/video MVP delivery.
 - No Supabase, PostgreSQL, AWS S3, Vercel, cloud deployment, or mandatory login/authentication in the MVP.
 - Do not implement automatic discovery, scraping, authentication bypass, or access to private CCTV cameras.

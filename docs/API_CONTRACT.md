@@ -99,7 +99,7 @@ The example is illustrative; do not hardcode these IDs or predictions.
 Content type: `multipart/form-data`
 
 Fields:
-- `file` (required): MP4.
+- `file` (required): MP4 or WebM (`video/mp4`, `video/webm`).
 - `sampling_interval_seconds` (optional, default 1.0).
 - `confidence_threshold` (optional, defaults from settings).
 - Optional road metadata fields as for image upload.

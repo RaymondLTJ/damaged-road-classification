@@ -74,7 +74,7 @@ sequenceDiagram
     participant AI as YOLOv8
     participant DB as SQLite
 
-    User->>UI: Select MP4
+    User->>UI: Select MP4/WebM
     UI->>API: POST /api/v1/uploads/video
     API->>API: Validate file
     API->>Store: Save original video

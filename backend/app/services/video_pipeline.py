@@ -22,7 +22,7 @@ from app.services import storage, video_probe, video_worker
 
 logger = logging.getLogger("roadwatch.video")
 
-ALLOWED_VIDEO_MIME_TYPES = frozenset({"video/mp4"})
+ALLOWED_VIDEO_MIME_TYPES = frozenset({"video/mp4", "video/webm"})
 
 
 def process_video_upload(
@@ -38,14 +38,14 @@ def process_video_upload(
     longitude: float | None = None,
     notes: str | None = None,
 ) -> dict:
-    """Validate an uploaded MP4 and queue it for background processing."""
+    """Validate an uploaded MP4/WebM and queue it for background processing."""
     # 1. extension + MIME
     original_filename = storage.sanitize_display_filename(file.filename or "")
     suffix = Path(original_filename).suffix.lower()
     if suffix not in settings.allowed_video_extensions:
         raise AppError(
             ErrorCodes.UNSUPPORTED_MEDIA_TYPE,
-            "Please upload an MP4 video.",
+            "Please upload an MP4 or WebM video.",
             415,
             {"allowed_extensions": sorted(settings.allowed_video_extensions)},
         )
@@ -53,7 +53,7 @@ def process_video_upload(
     if declared_mime not in ALLOWED_VIDEO_MIME_TYPES:
         raise AppError(
             ErrorCodes.UNSUPPORTED_MEDIA_TYPE,
-            "Please upload an MP4 video.",
+            "Please upload an MP4 or WebM video.",
             415,
             {"allowed_content_types": sorted(ALLOWED_VIDEO_MIME_TYPES)},
         )
