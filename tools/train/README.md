@@ -145,8 +145,13 @@ Open `tools/train/RoadWatch_Colab_Training.ipynb` in
 <https://colab.research.google.com/> and set **Runtime → Change runtime type →
 T4 GPU**. It is self-contained (no repo clone): it downloads RDDC2024-ID,
 converts 5 classes to 2, builds a dHash-grouped 70/15/15 split, fine-tunes with
-Drive checkpoint backups, evaluates on the held-out test split, and exports
-`best.pt` + metrics.
+Drive checkpoint backups, evaluates on the held-out test split, runs a free
+**error analysis** that splits failures into miss / localization /
+class-confusion / false-positive buckets, and exports `best.pt` + metrics.
+
+Run the error-analysis cell **before** choosing the next experiment: it is free
+and tells you whether resolution, domain pre-training or labels are the limit,
+instead of guessing.
 
 #### Experiment presets (cell 2)
 

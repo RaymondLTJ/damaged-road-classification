@@ -237,6 +237,8 @@ alternative base.**
    (free), before any further GPU time. It is what decides whether localization,
    missed boxes or class confusion is the actual failure mode — and therefore
    whether E2 (resolution) or domain pre-training (E6) is worth running at all.
+   Notebook §12 does this and writes `<NAME>_errors.json` plus a gallery of the
+   worst images.
 1. **E6 is now a domain experiment, not a base-quality one.** Its original
    justification — that E0's base was barely trained — is dead (§5.2: a proper
    COCO base scored the same). What remains is domain similarity: E6's base was
