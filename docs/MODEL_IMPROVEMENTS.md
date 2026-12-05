@@ -519,7 +519,10 @@ What this settles:
 #### The error gallery changes the plan
 
 A 12-image gallery of the worst images (green = ground truth, red = prediction)
-shows that the labels, not the resolution, are the binding constraint:
+shows that the labels, not the resolution, are the binding constraint. The
+images are saved locally in `tools/train/roadwatch-id-e0-error-gallery/`
+(gitignored — they are derived RDDC2024-ID imagery and are not redistributed
+through this repository).
 
 - **Loose "region" boxes.** Several images label a whole broken slab, or a third
   of the frame, when the damage is a thin line inside it. A tight and *correct*
@@ -534,10 +537,12 @@ shows that the labels, not the resolution, are the binding constraint:
 - **Overlapping labels.** Several images carry two or more boxes over one patch,
   which turns a single prediction into one `tp` plus one `missed`.
 
-No prediction in the whole gallery exceeds **0.44** confidence. The product
-consequence: the app must default to a low threshold (0.30–0.35) and label
-results as low-confidence indications, because a 0.5 default shows nothing on
-images like these.
+No prediction in the whole gallery exceeds **0.44** confidence. That is a
+statement about what the model can claim, not a basis for choosing a threshold:
+12 hand-picked worst-case images cannot set a product default. The configured
+default stays **0.25** until it is selected on the validation split (Phase D);
+the gallery only establishes that the default will have to stay low and that
+results shown near it must be labelled low-confidence indications.
 
 **Consequence — E2 (960) is on hold and E6 stays deferred.** E2 costs ~1.3 h of
 L4 and 2.25× the pixels at serving time, and the backend is CPU-only. It helps
