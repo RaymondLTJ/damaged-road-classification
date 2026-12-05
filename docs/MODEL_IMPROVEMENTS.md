@@ -327,7 +327,7 @@ records the runtime because the runs did not share a GPU (§4).
 | **E0b (historical; pre-fix split)** | COCO `yolov8n.pt` | 50 (all) | 640 | 0.2477 | 0.1087 | 0.3433 | 0.3053 | 0.3215 | 0.3088 | 0.1867 | 41 min (L4) |
 | **E0 (legacy, non-clean)** | 2-class `best.pt` | 40 | 640 | 0.2461 | 0.1075 | 0.3190 | **0.3188** |  | **0.3114** | 0.1807 | 76 min (T4) |
 | E1 | COCO `yolov8n.pt` | 92 (of 100) | 640 | 0.2404 | 0.1017 | 0.3420 | 0.3185 |  | 0.2804 | **0.2003** | 75 min (L4) |
-| E0b-sorted-v1 (new baseline; pending) | COCO `yolov8n.pt` |  | 640 |  |  |  |  |  |  |  |  |
+| **E0b-sorted-v1 (current baseline)** | COCO `yolov8n.pt` | 50 (all) | 640 | 0.2552 | 0.1123 | 0.3486 | 0.3272 | 0.3375 | 0.3207 | 0.1898 | 41 min (GPU not recorded) |
 | E6 |  |  |  |  |  |  |  |  |  |  |  |
 | E2 |  |  |  |  |  |  |  |  |  |  |  |
 | E3 |  |  |  |  |  |  |  |  |  |  |  |
@@ -336,6 +336,10 @@ records the runtime because the runs did not share a GPU (§4).
 
 E0 and E1 have no F1 cell: cell 22 did not emit F1 until E0b, and F1 must not
 be back-derived from a P/R pair measured under a different convention.
+
+Bold marks the best value among the **pre-fix** rows only. `E0b-sorted-v1` is a
+different split, so it stands alone as the current baseline rather than being
+bolded into that group.
 
 ### 5.1 What E1 showed — more training is not the bottleneck
 
@@ -579,8 +583,57 @@ historical and not comparable to the corrected split.** Their measured values
 remain recorded above for traceability, but they must not be presented as
 comparable experiments or cited as the final baseline. The next baseline must
 be a fresh `E0b-sorted-v1` run from the notebook; the run has a new name to
-prevent accidental resume/overwrite of the old E0b checkpoints. No post-fix
-metrics are available yet.
+prevent accidental resume/overwrite of the old E0b checkpoints. That run has
+now been completed and is recorded in §5.4.
+
+### 5.4 What E0b-sorted-v1 showed — the corrected-split baseline
+
+First run on the fixed, reproducible split (`f056724`). Weights
+`roadwatch-id-e0b-sorted-v1_best_20261205-202405.pt` (6,506,986 bytes,
+SHA-256 `1D2F43C6C5F8F73D6BA47A20F59B8986CB89E7F2708F6F94A34229B2558F05AB`),
+installed as `backend/models/best.pt` (the E0 weights are kept at
+`backend/models/backups/best-e0-20261204.pt`).
+
+The checkpoint metadata was inspected, not assumed: `names {0: crack, 1: pothole}`,
+`nc 2`, **3,138,246** parameters (YOLOv8n), and `train_args` reproduce the recorded
+config exactly — `epochs 50`, `imgsz 640`, `batch 16`, `lr0 0.001`,
+`cos_lr false`, `adamw`, `patience 15`, `seed 20240624`.
+
+| Metric | Value |
+|---|---|
+| mAP50 | 0.2552 |
+| mAP50-95 | 0.1123 |
+| Precision / Recall / F1 | 0.3486 / 0.3272 / 0.3375 |
+| `crack` mAP50 / mAP50-95 | 0.3207 / 0.1546 |
+| `pothole` mAP50 / mAP50-95 | 0.1898 / 0.0699 |
+
+Every value is the macro average of the two per-class figures; recomputing it
+from `metrics.json` matches to five decimals, and `results.csv` has all 50
+epochs with no gaps. The numbers are internally consistent.
+
+**It beats the historical baseline on every metric** — mAP50 +0.0075,
+mAP50-95 +0.0036, precision +0.0053, recall +0.0219, F1 +0.0160 — but that
+comparison is **directional only**. The historical rows came from the pre-fix
+split and are not comparable; this run defines the new reference point and does
+not retroactively validate the old numbers.
+
+What is unchanged:
+
+1. **Pothole is still the weak class** — mAP50 0.19 against crack 0.32. Never
+   quote the aggregate without it.
+2. **Localization is coarse, not tight.** A smoke image pushed through the live
+   API returned two *region-sized* boxes (conf 0.36 and 0.34) spanning large
+   parts of the road that did contain cracks, not tight boxes around them. That
+   agrees with §5.3's gallery and with mAP50-95 stuck near 0.11.
+3. **The confusion matrix is at conf 0.001 and remains non-report-grade** —
+   this run's matrix sums to about 198k entries for ~2.7k ground-truth boxes.
+   Report-grade still needs the Phase D validation-selected operating threshold.
+4. **P/R/F1 are max-F1-threshold values, not the app's 0.25 operating point.**
+   Behaviour at 0.25 has not been measured on RDDC2024-ID.
+
+CPU latency on the development machine (`torch+cpu`, `imgsz 640`, end-to-end
+predict, 10 runs): **~126 ms median, ~132 ms mean**. The 1.8 ms figure in
+`metrics.json` is Colab GPU inference and does not describe the app.
 
 ## 6. Rules for a fair comparison
 
@@ -589,7 +642,10 @@ metrics are available yet.
 - **One variable at a time.** If a run changes two things, its result explains
   nothing.
 - **Install the winner only after it beats the incumbent on the same split.**
-  Keep `backend/models/best-rdd2022-smoke.pt` and the E0 weights until then.
+  `backend/models/best-rdd2022-smoke.pt` is still kept. The E0 weights are at
+  `backend/models/backups/best-e0-20261204.pt`; the installed `best.pt` is now
+  E0b-sorted-v1 (§5.4), because the split changed and the old incumbent is no
+  longer a valid reference.
 - Report **per-class AP, precision and recall**, not mAP50 alone. Pothole is the
   weak class and an aggregate can hide it.
 - Record the **hardware and `imgsz`** with every number.
