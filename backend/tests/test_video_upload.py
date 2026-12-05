@@ -104,6 +104,14 @@ def test_video_upload_completes_with_mocked_inference(client, app, tmp_path, mon
     finally:
         session.close()
 
+    # The playback overlay scales boxes from processed-frame pixels onto the
+    # original video, so the detail endpoint must expose that frame size.
+    detail = client.get(f"/api/v1/history/{job_id}")
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert body["frame_width"] == 64
+    assert body["frame_height"] == 64
+
     _cleanup_rows()
 
 
@@ -132,6 +140,27 @@ def test_webm_upload_completes_with_mocked_inference(
         assert job.upload.stored_filename.endswith(".webm")
     finally:
         session.close()
+
+    _cleanup_rows()
+
+
+def test_video_records_resized_frame_size(client, app, tmp_path, monkeypatch) -> None:
+    """Boxes live in the resized frame's space, so the recorded size must match."""
+    model_file = tmp_path / "best.pt"
+    model_file.write_bytes(b"stub")
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        model_path=model_file, video_max_side=32
+    )
+    _mock_inference(monkeypatch)
+
+    # The fixture video is 64x64; video_max_side=32 forces a downscale.
+    response = post_video(client, video_bytes())
+    assert response.status_code == 202, response.text
+    job_id = response.json()["job_id"]
+    assert _poll_terminal(client, job_id)["status"] == "completed"
+
+    detail = client.get(f"/api/v1/history/{job_id}").json()
+    assert (detail["frame_width"], detail["frame_height"]) == (32, 32)
 
     _cleanup_rows()
 

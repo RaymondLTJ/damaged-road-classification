@@ -100,6 +100,9 @@ npm run dev
    annotated image and a detection table.
 3. **Upload** an MP4 or WebM (max 250 MB, max 5 minutes) → you land on
    **Processing**, which polls job progress until the run completes or fails.
+   On the result page, press play: detections are drawn over the video as it
+   runs. They update once per sampled frame (your interval), not every frame,
+   and clicking a detection row jumps to that moment.
 4. Open **History** to filter and reopen any past run; **Reports** exports CSV.
 
 Confidence in the table is the model's certainty, **not** damage severity.
@@ -184,7 +187,7 @@ Google Colab GPU, not on your machine. See
 | **Dashboard** | Upload / completed / failed counts, crack & pothole totals, five most recent runs, and system/model status. |
 | **Upload** | Upload a JPG/JPEG/PNG (runs inference immediately) or an MP4/WebM (queues a background job). Optional road name, city, lat/long, notes. |
 | **Processing** | Polls a video job's status and progress. |
-| **Result detail** | Shows the annotated image or processed video, per-frame detections, and safe media links. |
+| **Result detail** | Shows the annotated image, or the video with detections overlaid in sync with playback, plus the detection table and safe media links. |
 | **History** | Filter by media type, status, class, and date range; open any run. |
 | **Reports** | Download detections as CSV. |
 

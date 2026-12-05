@@ -72,7 +72,7 @@ Single-user local application. Authentication dan role management tidak wajib. J
 3. Pengguna menentukan sampling interval atau memakai default.
 4. Backend mengekstrak frame dan menjalankan inference pada setiap frame terpilih.
 5. Sistem menyimpan status job, jumlah frame yang diproses, snapshot terpilih, dan hasil deteksi per frame.
-6. Pengguna melihat ringkasan video dan hasil deteksi.
+6. Pengguna melihat ringkasan video dan hasil deteksi, termasuk overlay pada pemutaran video yang mengikuti frame sampel.
 
 ### Journey C — Review history
 

@@ -40,6 +40,8 @@
 | total_frames | INTEGER NULL | Video only |
 | processed_frames | INTEGER | Default 0 |
 | sampling_interval_seconds | REAL NULL | Video only |
+| frame_width | INTEGER NULL | Video only: pixel width of the processed frame that `detections.bbox_*` refer to. Frames larger than `VIDEO_MAX_SIDE` are resized before inference. Null for image jobs and for video jobs processed before this field existed. |
+| frame_height | INTEGER NULL | Video only: pixel height of the processed frame (same rules as `frame_width`). |
 | confidence_threshold | REAL | 0–1 |
 | model_name | TEXT NULL | Local model identifier/version |
 | error_code | TEXT NULL | Machine-readable error |

@@ -87,6 +87,7 @@ Do not store severity as a derived value from confidence. For MVP, severity can 
 - Given a valid MP4 or WebM video, when processing starts, then a job ID is returned promptly and the job status can be polled.
 - While processing, status is `processing` and frame progress is updated where practical.
 - When processing finishes, the job is `completed`, frame count is recorded, and detections are queryable.
+- A completed video can be reviewed with its stored detections overlaid on playback, synced to the sampled frames (not per-frame tracking); clicking a detection seeks the player to that moment.
 - If FFmpeg/OpenCV cannot decode the video, the job becomes `failed` with a safe, actionable error.
 
 ### History and report

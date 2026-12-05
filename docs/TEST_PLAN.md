@@ -64,6 +64,8 @@ Do not claim the model is suitable for all Indonesian roads based on a small or 
 - [ ] Valid image upload returns real predictions and an annotated image.
 - [ ] Invalid image is rejected with a clear message.
 - [ ] Valid MP4 or WebM creates a job and processing does not freeze health/status endpoints.
+- [ ] A completed video shows its stored detections overlaid during playback, updating at the sampling interval, and clicking a detection row seeks the player.
+- [ ] A video whose codec the browser cannot decode shows an explanation instead of a silent black player.
 - [ ] Corrupt MP4 marks the job failed.
 - [ ] Restart behavior for interrupted jobs is documented and understandable.
 - [ ] History remains available after app restart because SQLite and media are persisted.

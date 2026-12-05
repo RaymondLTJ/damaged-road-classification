@@ -100,6 +100,11 @@ class ProcessingJob(Base):
     total_frames: Mapped[int | None] = mapped_column(Integer, nullable=True)  # video only
     processed_frames: Mapped[int] = mapped_column(Integer, default=0)
     sampling_interval_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Video only: pixel size of the processed frame that bbox coordinates refer
+    # to. Frames larger than VIDEO_MAX_SIDE are resized before inference, so the
+    # UI needs these to scale boxes onto the original video during playback.
+    frame_width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    frame_height: Mapped[int | None] = mapped_column(Integer, nullable=True)
     confidence_threshold: Mapped[float] = mapped_column(Float)
     model_name: Mapped[str | None] = mapped_column(String(127), nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)

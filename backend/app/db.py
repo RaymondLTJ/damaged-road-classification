@@ -91,6 +91,8 @@ def _ensure_added_columns(engine: Engine) -> None:
     # (table, column, type) for columns added after the initial schema
     additions = [
         ("processing_jobs", "annotated_path", "TEXT"),
+        ("processing_jobs", "frame_width", "INTEGER"),
+        ("processing_jobs", "frame_height", "INTEGER"),
     ]
     with engine.begin() as conn:
         for table, column, column_type in additions:

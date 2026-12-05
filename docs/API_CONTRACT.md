@@ -162,6 +162,13 @@ All timestamps in responses are **aware UTC** (serialized with a `Z` suffix), so
 
 Returns upload metadata, job details, detections, and safe media URLs.
 
+Video jobs also return `frame_width` and `frame_height`: the pixel size of the
+**processed** frame that every `bbox` in `detections` refers to. Frames larger
+than `VIDEO_MAX_SIDE` are downscaled before inference, so a client must scale
+boxes by `frame_width`/`frame_height` — not the original video's dimensions —
+to draw them over the video. Both fields are `null` for image jobs and for
+video jobs processed before they were recorded.
+
 ## 5. Reports
 
 ### `GET /reports/detections.csv`

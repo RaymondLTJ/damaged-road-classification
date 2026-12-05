@@ -34,6 +34,11 @@ class HistoryDetailOut(BaseModel):
     confidence_threshold: float
     model_name: str | None = None
     sampling_interval_seconds: float | None = None  # video only
+    # Video only: pixel size of the processed frame that bbox coordinates refer
+    # to (frames larger than VIDEO_MAX_SIDE are resized before inference).
+    # Null for image jobs and for video jobs processed before this was recorded.
+    frame_width: int | None = None
+    frame_height: int | None = None
     created_at: datetime
     started_at: datetime | None = None
     completed_at: datetime | None = None

@@ -200,6 +200,11 @@ def _process_frame(
         scale = settings.video_max_side / long_side
         frame = cv2.resize(frame, (round(width * scale), round(height * scale)))
 
+    # Record the processed frame size that bbox coordinates refer to. The UI
+    # uses it to scale boxes onto the original video for the playback overlay.
+    if job.frame_width is None:
+        job.frame_height, job.frame_width = frame.shape[:2]
+
     snapshot_relative = f"results/annotated_frames/{job.id[:8]}_f{frame_index}.jpg"
     snapshot_path = settings.storage_root / snapshot_relative
     predictions = inference.run_inference(
