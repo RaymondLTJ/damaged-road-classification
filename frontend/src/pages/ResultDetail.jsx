@@ -219,7 +219,7 @@ export default function ResultDetail() {
                       <td className="py-2 pr-3 text-xs">
                         {d.snapshot_path ? (
                           <a
-                            href={mediaUrl('/' + d.snapshot_path)}
+                            href={mediaUrl('/media/' + d.snapshot_path)}
                             target="_blank"
                             rel="noreferrer"
                             className="text-blue-600 hover:underline"

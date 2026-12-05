@@ -85,7 +85,7 @@ export default function VideoOverlay({
     image.onload = () => {
       setLegacyDims({ width: image.naturalWidth, height: image.naturalHeight })
     }
-    image.src = mediaUrl('/' + snapshot.snapshot_path)
+    image.src = mediaUrl('/media/' + snapshot.snapshot_path)
     return () => {
       image.onload = null
     }
