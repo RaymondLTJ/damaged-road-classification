@@ -147,11 +147,13 @@ T4 GPU**. It is self-contained (no repo clone): it downloads RDDC2024-ID,
 converts 5 classes to 2, builds a dHash-grouped 70/15/15 split, fine-tunes with
 Drive checkpoint backups, evaluates on the held-out test split, runs a free
 **error analysis** that splits failures into miss / localization /
-class-confusion / false-positive buckets, and exports `best.pt` + metrics.
+class-confusion / false-positive buckets, runs a free **label statistics** pass
+(box size at the model input, loose region boxes, overlapping labels, frame
+coverage), and exports `best.pt` + metrics.
 
-Run the error-analysis cell **before** choosing the next experiment: it is free
-and tells you whether resolution, domain pre-training or labels are the limit,
-instead of guessing.
+Run both free cells **before** choosing the next experiment. They cost no GPU
+and say whether resolution, domain pre-training or the annotation itself is the
+limit, instead of guessing.
 
 #### Experiment presets (cell 2)
 
@@ -170,8 +172,10 @@ other in Drive (`roadwatch-id-e1`, `roadwatch-id-e2`, ...):
 | `"E4"` | free data as negatives | + **the 1,947 unlabeled images** |
 | `"E5"` | is the test number honest? | **+ dHash threshold 10** |
 
-**Run order: E0b first, then error analysis on it (free), then E6 and E2 on
-whichever base wins**, then E4/E5.
+**Run order: E0b first, then the two free cells (error analysis, label
+statistics), then E6 and E2 on whichever base wins**, then E4/E5. If the label
+statistics show mostly tiny targets or loose region boxes, **skip E2**: higher
+resolution cannot repair a definition of "object" that the labels never fixed.
 
 **E0 is not a usable baseline.** Its `BASE_WEIGHTS="auto"` resolved to a
 2-epoch smoke-test checkpoint and its `optimizer="auto"` discarded `lr0`, so

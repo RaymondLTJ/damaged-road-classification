@@ -6,6 +6,7 @@
 - SQLAlchemy manages schema and transactions.
 - Media bytes are stored on disk; database stores relative paths and metadata only.
 - Use UTC ISO timestamps in storage. Convert to local timezone in the UI.
+- SQLite has no timezone type, so the ORM re-attaches UTC on read and the API always serializes an explicit UTC offset. Date-range filters take local calendar dates and convert each boundary to UTC before comparing (see `docs/API_CONTRACT.md` section 4).
 - Use UUID strings or integer primary keys consistently. This spec uses integer IDs for simplicity.
 
 ## 2. Tables

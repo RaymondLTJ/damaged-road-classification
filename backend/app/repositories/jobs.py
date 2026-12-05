@@ -1,17 +1,13 @@
 """Repository for ``processing_jobs`` rows."""
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.timeutil import local_day_start_utc
 from app.models import Detection, ProcessingJob, Upload
-
-
-def _start_of_day(day: date) -> datetime:
-    """Midnight UTC of *day* (storage timestamps are UTC-aware)."""
-    return datetime.combine(day, time.min, tzinfo=timezone.utc)
 
 
 def add_job(
@@ -136,9 +132,11 @@ def list_history(
     if status is not None:
         stmt = stmt.where(ProcessingJob.status == status)
     if date_from is not None:
-        stmt = stmt.where(Upload.created_at >= _start_of_day(date_from))
+        stmt = stmt.where(Upload.created_at >= local_day_start_utc(date_from))
     if date_to is not None:
-        stmt = stmt.where(Upload.created_at < _start_of_day(date_to + timedelta(days=1)))
+        stmt = stmt.where(
+            Upload.created_at < local_day_start_utc(date_to + timedelta(days=1))
+        )
     if class_label is not None:
         stmt = stmt.where(
             select(Detection.id)

@@ -151,10 +151,12 @@ Query parameters:
 - `file_type`: `image` or `video`.
 - `status`: job status.
 - `class_label`: `crack` or `pothole`.
-- `date_from`, `date_to`: ISO-8601 dates/timestamps.
+- `date_from`, `date_to`: `YYYY-MM-DD` **local calendar dates**, inclusive, in the timezone of the machine running the backend. They filter `uploads.created_at`, which is stored in UTC, so each boundary is converted from local midnight to its UTC instant before comparison. A run made at 00:30 local therefore counts as that local day even when its UTC timestamp still says the previous day.
 - `limit`, `offset`.
 
 Response includes upload metadata, related job status, and detection summary. Do not return absolute filesystem paths.
+
+All timestamps in responses are **aware UTC** (serialized with a `Z` suffix), so a browser converts them to local time correctly. Never send an offset-less timestamp: JavaScript reads it as local time and silently shifts it.
 
 ### `GET /history/{job_id}`
 
@@ -164,9 +166,13 @@ Returns upload metadata, job details, detections, and safe media URLs.
 
 ### `GET /reports/detections.csv`
 
-Query parameters may include `job_id`, `class_label`, `date_from`, and `date_to`.
+Query parameters may include `job_id`, `class_label`, `date_from`, and `date_to` (same local-calendar-day semantics as `GET /history`).
 
 Response: `text/csv` attachment.
+
+Cells are written as UTF-8 text. A user-supplied cell (road name, city, filename) that begins with `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with an apostrophe so spreadsheet software keeps it literal instead of evaluating it as a formula. Numbers and ordinary text are unchanged.
+
+`uploaded_at` is an ISO-8601 timestamp with a `+00:00` offset. Never include absolute filesystem paths.
 
 ### `POST /reports/{job_id}/pdf`
 

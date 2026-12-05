@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
 
 from app.db import Base
 
@@ -25,6 +26,34 @@ from app.db import Base
 def utcnow() -> datetime:
     """Current time in UTC (stored as an aware datetime)."""
     return datetime.now(timezone.utc)
+
+
+class UTCDateTime(TypeDecorator):
+    """A ``DateTime`` that is always UTC, and always tz-aware on the way out.
+
+    SQLite has no timezone type: a value written as aware UTC comes back naive,
+    and the API then serializes it without an offset. The browser reads an
+    offset-less timestamp as *local* time, which shifts every "Uploaded" label
+    by the UTC offset. Storing naive UTC wall time and re-attaching UTC on read
+    keeps the file plain and the API honest (the contract shows a `Z` suffix).
+    """
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value  # documented as UTC; callers always pass utcnow()
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+    def process_result_value(self, value: datetime | None, dialect) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
 
 
 class Upload(Base):
@@ -47,7 +76,7 @@ class Upload(Base):
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     jobs: Mapped[list["ProcessingJob"]] = relationship(back_populates="upload")
 
@@ -79,9 +108,9 @@ class ProcessingJob(Base):
     # Video jobs leave this null — their per-frame results live in detections.snapshot_path.
     annotated_path: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     upload: Mapped[Upload] = relationship(back_populates="jobs")
     detections: Mapped[list["Detection"]] = relationship(back_populates="job")
@@ -125,7 +154,7 @@ class Detection(Base):
     timestamp_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     snapshot_path: Mapped[str | None] = mapped_column(String(512), nullable=True)  # relative
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     job: Mapped[ProcessingJob] = relationship(back_populates="detections")
 

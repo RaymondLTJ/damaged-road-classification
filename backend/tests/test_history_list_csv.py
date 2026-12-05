@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import uuid
+from datetime import datetime
 
 from app.core.config import get_settings
 from app.db import get_session_factory
@@ -14,13 +15,21 @@ from tests.test_image_upload import _cleanup_rows
 
 
 def _seed_job(
-    *, file_type: str = "image", status: str = "completed", detections=()
+    *,
+    file_type: str = "image",
+    status: str = "completed",
+    detections=(),
+    original_filename: str | None = None,
+    road_name: str | None = "Jl. Seed",
+    city: str | None = None,
+    created_at: datetime | None = None,
 ) -> str:
     """Insert an upload + job (+ detections) directly; returns the job id."""
     session = get_session_factory()()
     try:
         upload = Upload(
-            original_filename="seed.mp4" if file_type == "video" else "seed.jpg",
+            original_filename=original_filename
+            or ("seed.mp4" if file_type == "video" else "seed.jpg"),
             stored_filename="seed-stored",
             file_type=file_type,
             mime_type="video/mp4" if file_type == "video" else "image/jpeg",
@@ -28,7 +37,9 @@ def _seed_job(
                 "uploads/videos/seed.mp4" if file_type == "video" else "uploads/images/seed.jpg"
             ),
             file_size_bytes=123,
-            road_name="Jl. Seed",
+            road_name=road_name,
+            city=city,
+            created_at=created_at or utcnow(),
         )
         session.add(upload)
         session.flush()
@@ -169,5 +180,114 @@ def test_csv_export_job_filter_and_empty_result(client) -> None:
     empty = client.get("/api/v1/reports/detections.csv", params={"job_id": "nope"})
     assert empty.status_code == 200
     assert list(csv.reader(io.StringIO(empty.text))) == [CSV_COLUMNS]
+
+    _cleanup_rows()
+
+
+def test_csv_export_disarms_spreadsheet_formulas(client) -> None:
+    """User text must never be evaluated as a formula when the CSV is opened."""
+    _seed_job(
+        detections=[("crack", 0.5)],
+        original_filename='=cmd|" /c calc"!A1',
+        road_name="+SUM(1+1)",
+        city="@importdata(",
+    )
+
+    response = client.get("/api/v1/reports/detections.csv")
+    assert response.status_code == 200
+    rows = list(csv.reader(io.StringIO(response.text)))
+    row = dict(zip(CSV_COLUMNS, rows[1]))
+
+    # each dangerous cell is prefixed with a quote so spreadsheets keep it literal
+    assert row["original_filename"] == """'=cmd|" /c calc"!A1"""
+    assert row["road_name"] == "'+SUM(1+1)"
+    assert row["city"] == "'@importdata("
+
+    # ordinary values are untouched
+    assert row["class_label"] == "crack"
+    assert float(row["confidence_score"]) == 0.5
+    assert row["job_status"] == "completed"
+
+    _cleanup_rows()
+
+
+def test_csv_safe_helper_only_touches_dangerous_strings() -> None:
+    """Guard the helper directly so a future refactor cannot quietly drop it."""
+    from app.routes.reports import _csv_safe
+
+    assert _csv_safe("Jl. Merdeka") == "Jl. Merdeka"
+    assert _csv_safe("") == ""
+    assert _csv_safe(0.8) == 0.8
+    assert _csv_safe(None) is None
+    assert _csv_safe("=1+1") == "'=1+1"
+    assert _csv_safe("-2") == "'-2"
+    assert _csv_safe("\tcmd") == "'\tcmd"
+
+
+def test_date_filter_uses_local_calendar_days(client) -> None:
+    """A run made just after local midnight must count as "today"."""
+    from datetime import timedelta
+
+    from app.core.timeutil import local_day_start_utc
+
+    today = datetime.now().date()
+    created = local_day_start_utc(today) + timedelta(minutes=30)  # 00:30 local
+    job_id = _seed_job(detections=[("crack", 0.5)], created_at=created)
+
+    same_day = client.get(
+        "/api/v1/history",
+        params={"date_from": today.isoformat(), "date_to": today.isoformat()},
+    ).json()
+    assert job_id in {item["job_id"] for item in same_day["items"]}
+
+    yesterday = today - timedelta(days=1)
+    previous = client.get(
+        "/api/v1/history",
+        params={"date_from": yesterday.isoformat(), "date_to": yesterday.isoformat()},
+    ).json()
+    assert job_id not in {item["job_id"] for item in previous["items"]}
+
+    # the CSV export shares the same boundary logic
+    rows = list(
+        csv.reader(
+            io.StringIO(
+                client.get(
+                    "/api/v1/reports/detections.csv",
+                    params={"date_from": today.isoformat(), "date_to": today.isoformat()},
+                ).text
+            )
+        )
+    )
+    assert [row[0] for row in rows[1:]] == [job_id]
+
+    _cleanup_rows()
+
+
+def test_local_day_start_converts_local_midnight_to_utc() -> None:
+    from datetime import date, timezone
+
+    from app.core.timeutil import local_day_start_utc
+
+    start = local_day_start_utc(date(2026, 12, 6))
+    assert start.tzinfo == timezone.utc
+    assert start == datetime(2026, 12, 6, 0, 0).astimezone().astimezone(timezone.utc)
+
+
+def test_history_timestamps_are_marked_as_utc(client) -> None:
+    """Offset-less timestamps would be read by the browser as local time."""
+    from datetime import timezone
+
+    job_id = _seed_job(detections=[("crack", 0.5)])
+    item = next(
+        item for item in client.get("/api/v1/history").json()["items"]
+        if item["job_id"] == job_id
+    )
+    parsed = datetime.fromisoformat(item["created_at"].replace("Z", "+00:00"))
+    assert parsed.utcoffset() == timezone.utc.utcoffset(None)
+
+    detail = client.get(f"/api/v1/history/{job_id}").json()
+    assert datetime.fromisoformat(
+        detail["created_at"].replace("Z", "+00:00")
+    ).utcoffset() == timezone.utc.utcoffset(None)
 
     _cleanup_rows()

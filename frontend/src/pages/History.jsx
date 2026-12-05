@@ -13,7 +13,8 @@ import { api, apiErrorMessage, mediaUrl } from '../api/client'
 
 const CSV_URL = mediaUrl('/api/v1/reports/detections.csv')
 
-// History list with media-type/status filters (docs/API_CONTRACT.md §4).
+// History list with the filters the API accepts (docs/API_CONTRACT.md §4):
+// media type, job status, damage class, and an upload-date range.
 export default function History() {
   const [items, setItems] = useState([])
   const [total, setTotal] = useState(0)
@@ -21,6 +22,28 @@ export default function History() {
   const [error, setError] = useState(null)
   const [fileType, setFileType] = useState('')
   const [status, setStatus] = useState('')
+  const [classLabel, setClassLabel] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+
+  const hasFilters = Boolean(fileType || status || classLabel || dateFrom || dateTo)
+
+  // The CSV endpoint supports the class/date filters but not file_type/status,
+  // so only the supported ones are forwarded to the download link.
+  const csvParams = new URLSearchParams()
+  if (classLabel) csvParams.set('class_label', classLabel)
+  if (dateFrom) csvParams.set('date_from', dateFrom)
+  if (dateTo) csvParams.set('date_to', dateTo)
+  const csvQuery = csvParams.toString()
+  const csvHref = csvQuery ? `${CSV_URL}?${csvQuery}` : CSV_URL
+
+  function clearFilters() {
+    setFileType('')
+    setStatus('')
+    setClassLabel('')
+    setDateFrom('')
+    setDateTo('')
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -28,6 +51,9 @@ export default function History() {
     const params = {}
     if (fileType) params.file_type = fileType
     if (status) params.status = status
+    if (classLabel) params.class_label = classLabel
+    if (dateFrom) params.date_from = dateFrom
+    if (dateTo) params.date_to = dateTo
     api
       .get('/api/v1/history', { params, timeout: 15000 })
       .then((res) => {
@@ -45,7 +71,7 @@ export default function History() {
     return () => {
       cancelled = true
     }
-  }, [fileType, status])
+  }, [fileType, status, classLabel, dateFrom, dateTo])
 
   return (
     <div className="space-y-4">
@@ -53,8 +79,9 @@ export default function History() {
         <h2 className="text-base font-semibold">History</h2>
         {/* Plain link: the backend responds with Content-Disposition attachment. */}
         <a
-          href={CSV_URL}
+          href={csvHref}
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          title="Exports every detection matching the class and date filters"
         >
           <Download size={13} /> Download CSV
         </a>
@@ -88,6 +115,47 @@ export default function History() {
             <option value="failed">Failed</option>
           </select>
         </label>
+        <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+          Damage
+          <select
+            value={classLabel}
+            onChange={(event) => setClassLabel(event.target.value)}
+            className="rounded-md border border-slate-300 px-2 py-1 text-xs font-normal text-slate-700 focus:border-blue-500 focus:outline-none"
+          >
+            <option value="">All</option>
+            <option value="crack">Crack</option>
+            <option value="pothole">Pothole</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+          From
+          <input
+            type="date"
+            value={dateFrom}
+            max={dateTo || undefined}
+            onChange={(event) => setDateFrom(event.target.value)}
+            className="rounded-md border border-slate-300 px-2 py-1 text-xs font-normal text-slate-700 focus:border-blue-500 focus:outline-none"
+          />
+        </label>
+        <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+          To
+          <input
+            type="date"
+            value={dateTo}
+            min={dateFrom || undefined}
+            onChange={(event) => setDateTo(event.target.value)}
+            className="rounded-md border border-slate-300 px-2 py-1 text-xs font-normal text-slate-700 focus:border-blue-500 focus:outline-none"
+          />
+        </label>
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+          >
+            Clear
+          </button>
+        )}
         <span className="ml-auto text-xs text-slate-400">
           {loading ? 'Loading…' : `${total} run${total === 1 ? '' : 's'}`}
         </span>
@@ -108,11 +176,11 @@ export default function History() {
         <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center">
           <HistoryIcon size={22} className="mx-auto text-slate-300" />
           <p className="mt-2 text-sm text-slate-500">
-            {fileType || status
+            {hasFilters
               ? 'No runs match the current filters.'
               : 'No runs yet — upload an image or video to get started.'}
           </p>
-          {!fileType && !status && (
+          {!hasFilters && (
             <Link
               to="/upload"
               className="mt-3 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"

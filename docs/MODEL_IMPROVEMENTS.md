@@ -238,19 +238,23 @@ alternative base.**
    missed boxes or class confusion is the actual failure mode — and therefore
    whether E2 (resolution) or domain pre-training (E6) is worth running at all.
    Notebook §12 does this and writes `<NAME>_errors.json` plus a gallery of the
-   worst images.
+   worst images. ~~**Done — §5.3.**~~ The failure mode is **recall**, not class
+   confusion or precision, and the gallery shows the labels, not the resolution,
+   are the limit.
 1. **E6 is now a domain experiment, not a base-quality one.** Its original
    justification — that E0's base was barely trained — is dead (§5.2: a proper
    COCO base scored the same). What remains is domain similarity: E6's base was
    trained on RDD2022 road damage, the same kind of imagery as RDDC2024-ID.
    Compare it against **E0b** (same epochs, optimiser, `lr0` and `patience`;
    COCO versus RDD2022 base), which makes E0b → E6 a clean single-variable A/B.
-   Gate it on the error analysis: if failures are *misses* rather than wrong
-   labels, domain pre-training is the right lever.
-2. **E2 (resolution) is the other half of that decision.** Cracks are thin
-   structures that 640 px is most likely to destroy, so the error analysis must
-   separate "wrong box" from "no box at all". Run E2 on whichever run is
-   incumbent when the analysis is done, so a winning E6 does not force a repeat.
+   **Held (§5.3):** the analysis did find misses without class confusion, but the
+   gallery shows those misses are largely loose region boxes and off-damage
+   labels, which a domain prior does not fix.
+2. **E2 (resolution) is on hold — §5.3.** Cracks are thin structures that 640 px
+   is most likely to destroy, but the analysis shows the misses are not
+   predominantly small, cleanly-defined targets. E2 also costs 2.25× the pixels
+   at CPU serving time. Revisit it only if §13's label statistics show the boxes
+   are small yet consistently defined.
 3. **Run E4 only after eyeballing a sample of the unlabeled images.** Some may
    be unlabeled damage; teaching the model to ignore them would *hurt*. Rebase
    E4 on whichever run is the incumbent before running it.
@@ -460,7 +464,9 @@ correct:
 - **The ground-truth totals reconcile.** Column sums are **1,818 crack** and
   **906 pothole**. Scaling the corpus counts (12,039 crack, 6,188 pothole) to a
   1,064-image test split predicts ~1,804 and ~927 — both within 2.5%. The matrix
-  is counting the right objects.
+  is counting the right objects. A later error-analysis pass counted
+  **1,779 / 964** on what should have been the same split; see §5.3, which
+  records that as an open defect rather than a rounding difference.
 - What inflates the total is **190,349 false positives**: the raw candidate pool
   at conf 0.001, where precision is only 1.0–1.25%. The reported precision,
   recall and F1 (0.343 / 0.305 / 0.321) are measured at each class's **max-F1
@@ -472,6 +478,91 @@ needs an *operating* threshold, and that threshold has to be selected on the
 **validation** split first (Phase D), then applied **once** to the test split.
 Until that exists, cite mAP50, mAP50-95, P, R and F1, and record this matrix only
 with its threshold stated as `conf 0.001`.
+
+### 5.3 What the failure analysis showed — and why E2/E6 are now on hold
+
+Two free passes were added to the notebook (§12 error analysis, §13 label
+statistics). The first one has been run. **It ran against `/content/best.pt`,
+which is E0's checkpoint, not E0b's** — the `run_name` written inside the output
+file is misleading. E0 and E0b are 0.0016 mAP50 apart, and "which failure
+dominates" is a property of the data and the architecture rather than of that
+difference, so E0 is an adequate stand-in. The numbers below must not be cited
+as E0b's.
+
+Operating point: conf 0.25, near-IoU 0.10, 1,064 images, **2,743 ground-truth
+boxes**.
+
+| Bucket | crack | pothole | total | share of GT |
+|---|---|---|---|---|
+| `tp` | 435 | 130 | 565 | 20.6% |
+| `localization` | 229 | 31 | 260 | 9.5% |
+| `class_confusion` | 2 | 4 | 6 | **0.2%** |
+| `missed` | 1,113 | 799 | 1,912 | **69.7%** |
+| ground truth | 1,779 | 964 | 2,743 | |
+
+Unmatched predictions: 160 false positives (0.15 per image) and 211 duplicates.
+
+What this settles:
+
+1. **It is a recall problem.** 70% of boxes are never found at conf 0.25;
+   precision is not the constraint at this operating point.
+2. **Class confusion is not a problem: 6 of 2,743 (0.2%).** That removes E7
+   (4-class head, then merge) and the two-stage crop classifier — both were
+   aimed at crack/pothole ambiguity that does not exist.
+3. **E4 is also removed.** It adds the 1,947 unlabeled images as background
+   negatives to suppress false positives; there are 0.15 false positives per
+   image to suppress.
+4. **Crack and pothole fail differently.** Crack: 62.6% missed *plus* 12.9%
+   localization — found, but loosely boxed. Pothole: 82.9% missed against only
+   3.2% localization — not proposed at all.
+
+#### The error gallery changes the plan
+
+A 12-image gallery of the worst images (green = ground truth, red = prediction)
+shows that the labels, not the resolution, are the binding constraint:
+
+- **Loose "region" boxes.** Several images label a whole broken slab, or a third
+  of the frame, when the damage is a thin line inside it. A tight and *correct*
+  prediction scores IoU well under 0.5 against such a box and is counted as a
+  miss; a region-sized prediction scores on those images and fails the sliver
+  ones. The model visibly learned both conventions — on four images its own
+  predictions are region-sized.
+- **Sub-resolution slivers.** Some images label thin strips that are only a few
+  pixels tall at `imgsz 640`.
+- **Labels off the damage.** One image labels the gravel shoulder; another labels
+  the curb and roadside rocks.
+- **Overlapping labels.** Several images carry two or more boxes over one patch,
+  which turns a single prediction into one `tp` plus one `missed`.
+
+No prediction in the whole gallery exceeds **0.44** confidence. The product
+consequence: the app must default to a low threshold (0.30–0.35) and label
+results as low-confidence indications, because a 0.5 default shows nothing on
+images like these.
+
+**Consequence — E2 (960) is on hold and E6 stays deferred.** E2 costs ~1.3 h of
+L4 and 2.25× the pixels at serving time, and the backend is CPU-only. It helps
+targets that are small but *correctly defined*; it cannot repair a loose region
+box, a label on the curb, or a duplicate label. The measured `missed` count is not
+predominantly "small object at low resolution", so the data does not indicate E2.
+E6's case was always weaker and this result does not strengthen it.
+
+The order of work is now: **run §13** (label statistics — seconds, no GPU) to put
+numbers on the gallery; build the independent field-photo set; and only then
+consider re-annotating a slice of the test set. E2 and E6 stay in §4 as
+*considered and not run*, with the reason recorded.
+
+#### Open defect — the split is not reproducible across sessions
+
+The error analysis counted **2,743** test boxes (1,779 crack, 964 pothole);
+E0b's validator counted **2,724** (1,818, 906). Ground-truth counts cannot depend
+on the model, so the two sessions did not rebuild an identical test set.
+
+Likely cause, **not yet proven**: the converter consumes `Path.glob()` order,
+which is not sorted, before the seeded shuffle, so the same corpus can be
+assigned to train/val/test differently on a rebuild. The fix is one line (sort
+the image list before pairing), but it changes the split — every recorded number
+would then need re-running against a new reference before comparisons across the
+fix are valid. It is recorded here rather than silently applied.
 
 ## 6. Rules for a fair comparison
 

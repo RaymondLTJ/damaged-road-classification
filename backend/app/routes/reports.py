@@ -34,6 +34,18 @@ CSV_COLUMNS = [
     "timestamp_seconds",
 ]
 
+# Spreadsheet software evaluates a cell starting with one of these characters as
+# a formula (CSV injection). Road names, cities and filenames are user-supplied,
+# so an export opened in Excel must not execute them.
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(value: object) -> object:
+    """Disarm one CSV cell; numbers and ordinary text pass through unchanged."""
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+        return "'" + value
+    return value
+
 
 @router.get("/reports/detections.csv")
 def export_detections_csv(
@@ -56,27 +68,24 @@ def export_detections_csv(
     writer = csv.writer(buffer)
     writer.writerow(CSV_COLUMNS)
     for detection, upload, job in rows:
-        writer.writerow(
-            [
-                job.id,
-                upload.created_at.isoformat(),
-                upload.original_filename,
-                upload.file_type,
-                job.status,
-                upload.road_name or "",
-                upload.city or "",
-                detection.class_label,
-                detection.confidence_score,
-                round(detection.bbox_x1, 2),
-                round(detection.bbox_y1, 2),
-                round(detection.bbox_x2, 2),
-                round(detection.bbox_y2, 2),
-                detection.frame_index if detection.frame_index is not None else "",
-                detection.timestamp_seconds
-                if detection.timestamp_seconds is not None
-                else "",
-            ]
-        )
+        row = [
+            job.id,
+            upload.created_at.isoformat(),
+            upload.original_filename,
+            upload.file_type,
+            job.status,
+            upload.road_name or "",
+            upload.city or "",
+            detection.class_label,
+            detection.confidence_score,
+            round(detection.bbox_x1, 2),
+            round(detection.bbox_y1, 2),
+            round(detection.bbox_x2, 2),
+            round(detection.bbox_y2, 2),
+            detection.frame_index if detection.frame_index is not None else "",
+            detection.timestamp_seconds if detection.timestamp_seconds is not None else "",
+        ]
+        writer.writerow([_csv_safe(cell) for cell in row])
 
     return Response(
         content=buffer.getvalue(),
