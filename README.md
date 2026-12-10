@@ -11,7 +11,10 @@ certificate or a severity score.
 
 > **Status:** image upload → detection, MP4/WebM video processing, history with
 > filters and detail, CSV export, and a dashboard are implemented.
-> The optional simulated RTSP CCTV demo and PDF export are **on hold**.
+> The dataset preparation pipeline (`tools/dataset_pipeline/`) is rebuilt and
+> produces a verified two-class dataset plus committed split lists.
+> Training and a new `best.pt` are still pending; the optional simulated RTSP
+> CCTV demo and PDF export are **on hold**.
 
 ---
 
@@ -162,21 +165,60 @@ uvicorn app.main:app --reload --port 8000
 
 ### Where the weights come from
 
-The baseline model is fine-tuned on **RDD2022** (Road Damage Dataset 2022),
-mapped to two classes: `crack` and `pothole`. Training happens on a temporary
-Google Colab GPU, not on your machine. See
-[`tools/train/README.md`](tools/train/README.md) and
-[`docs/DATASET_RDD2022.md`](docs/DATASET_RDD2022.md).
+`backend/models/` is **empty**. The previous training pipeline, its datasets,
+and the old weights were removed, so the app runs in the `model_unavailable`
+state until you add a new `best.pt`. The dataset side of the rebuild exists
+again (see the next section); training is still done separately, outside this
+repository.
 
-**Important limitations** (also in `docs/DATASET_RDD2022.md` §6):
+**Important limitations** for whatever weights you add:
 
-- RDD2022 has **no Indonesian coverage**. Metrics from it do **not** justify
-  claims about Indonesian roads. A held-out Indonesian test set is still
-  needed before reporting thesis-level metrics.
-- RDD2022 is dashcam/phone/drone imagery; the app also handles uploaded media
-  whose camera angle, height, lighting, and compression differ.
-- Report only RDD2022 validation metrics, clearly labelled as such. Do not
-  invent precision/recall/mAP numbers.
+- Report metrics only for the data they were actually measured on. Non-Indonesian
+  imagery does **not** justify claims about Indonesian roads without a held-out
+  Indonesian test set.
+- Training imagery (dashcam/phone/drone) differs from uploaded media in camera
+  angle, height, lighting, and compression.
+- Do not invent precision/recall/mAP numbers.
+
+---
+
+## Preparing the training dataset
+
+`tools/dataset_pipeline/` turns a raw road-damage archive into a validated
+two-class YOLO dataset (`0=crack`, `1=pothole`) plus committed split lists. It
+never trains a model and never modifies the raw files.
+
+Every rule lives in `configs/dataset_policy.yaml`: target classes, the
+per-source class mapping, which source classes are excluded, split ratios, the
+leakage policy, and output paths. Supporting another dataset means adding a
+source block and a class map, not editing the Python modules.
+
+Stages: audit the raw data, triage images whose only annotations are excluded
+classes, group images that must not be split apart, assign whole groups to
+train/val/test, materialise the dataset with hard links, verify the result
+independently, and render a report.
+
+Run from the repository root with the backend virtualenv:
+
+```powershell
+backend\.venv\Scripts\python.exe -m tools.dataset_pipeline.cli all
+```
+
+| Output | Content |
+|---|---|
+| `datasets/rddc-id2024/yolo-rddc2024id/` | `dataset.yaml` plus hard-linked images/labels per split |
+| `splits/rddc2024id/<protocol>/` | committed `train/val/test` filename lists and `meta.json` |
+| `datasets/rddc-id2024/derived/` | audit index, triage CSV, review template, contact sheets |
+| `docs/DATASET_RDDC2024ID.md` | generated report of every number above |
+
+`datasets/` and the derived artifacts stay git-ignored. Only the split lists,
+`meta.json`, the generated report, and the code are committed.
+
+Current result for the RDDC2024-ID release: 9,048 raw images, 5,852 kept after
+triage, and a default `p1_dhash` split of 4,097 / 921 / 834 images in
+train/val/test. The report records every exclusion, defines the class-share
+metric, and explains why the numeric-stem split protocol was rejected instead
+of relaxed.
 
 ---
 
@@ -208,7 +250,7 @@ Copy `.env.example` → `backend/.env` and edit as needed. The backend reads
 | `MAX_VIDEO_SIZE_MB` | `250` | Video upload limit. |
 | `MAX_VIDEO_DURATION_SECONDS` | `300` | Video duration limit. |
 | `MODEL_PATH` | `./models/best.pt` | YOLO weights. |
-| `CONFIDENCE_THRESHOLD` | `0.25` | Minimum prediction confidence. |
+| `CONFIDENCE_THRESHOLD` | `0.25` | Minimum prediction confidence. Re-measure it on the new validation split before reporting metrics. |
 | `IMAGE_SIZE` | `640` | Inference image size. |
 | `VIDEO_SAMPLING_INTERVAL_SECONDS` | `1.0` | One inference frame per second by default. |
 | `VIDEO_MAX_SIDE` | `1280` | Downscale longer video side before inference. |
@@ -271,8 +313,10 @@ frontend/
     components/     layout
     pages/          Dashboard, Upload, Processing, ResultDetail, History
 docs/               PRD, requirements, architecture, data model, API contract, ...
-tools/train/        Colab training pipeline
-datasets/           RDD2022 conversion output (git-ignored)
+configs/            dataset_policy.yaml (one place for every dataset rule)
+tools/              dataset_pipeline/ (audit -> triage -> split -> build -> verify)
+splits/             committed train/val/test filename lists per protocol
+datasets/           raw archives, derived artifacts, built dataset (git-ignored)
 ```
 
 ---
@@ -283,6 +327,12 @@ Backend (from `backend/`, with the venv active):
 
 ```powershell
 pytest -q
+```
+
+Dataset pipeline (from the repository root):
+
+```powershell
+backend\.venv\Scripts\python.exe -m pytest tools\dataset_pipeline\tests -q
 ```
 
 Frontend (from `frontend/`):
@@ -312,8 +362,13 @@ There is no frontend test runner configured yet; verify UI states manually
 - **Exact damage geolocation** is out of scope. Camera coordinates identify
   the camera's coverage area, not the precise pothole location.
 - **No face, plate, or person recognition** — this is not a surveillance tool.
-- **Dataset gap:** see the RDD2022 limitations above. The model is evaluated on
-  non-Indonesian imagery; do not overstate its real-world accuracy.
+- **No model bundled.** `backend/models/` is empty, so the app reports
+  `model_unavailable` until you add weights. Do not present metrics for a model
+  that is not in the repository.
+- **Dataset leakage is modelled, not known.** RDDC2024-ID ships no video or
+  sequence ids, so the default split links only perceptually near-identical
+  images (dHash). That is a lower bound on real same-video leakage and should be
+  described as such wherever the splits are used.
 
 ---
 
@@ -329,11 +384,10 @@ There is no frontend test runner configured yet; verify UI states manually
 | [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) | Endpoints, payloads, error format. |
 | [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) | Test strategy and manual checklist. |
 | [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) | Phased build order. |
-| [`docs/DATASET_RDD2022.md`](docs/DATASET_RDD2022.md) | Dataset source, license, mapping, limitations. |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Architecture decision records. |
+| [`docs/DATASET_RDDC2024ID.md`](docs/DATASET_RDDC2024ID.md) | Generated dataset report: audit, exclusions, splits, leakage checks. |
 
 ## License
 
-See [`LICENSE`](LICENSE). The RDD2022 dataset is distributed under its own
-license (CC BY-SA 4.0 with attribution); see `docs/DATASET_RDD2022.md` §2
-before redistributing data or derived weights.
+See [`LICENSE`](LICENSE). No dataset or model weights are distributed with this
+repository; the licenses of any data you add remain yours to check.

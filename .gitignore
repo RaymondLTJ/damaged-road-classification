@@ -25,11 +25,12 @@ backend/storage/**
 *.pth
 *.onnx
 *.engine
-datasets/
-
-# Local error-analysis artifacts derived from RDDC2024-ID (docs/MODEL_IMPROVEMENTS.md)
-# Derived dataset imagery; kept on this machine and never redistributed through the repo.
-tools/train/*-error-gallery/
+*.blob
+*_openvino_model/
+# Raw and processed datasets are never committed; the README explains the layout
+# a new dataset should follow.
+datasets/*
+!datasets/README.md
 
 # Generated knowledge-graph artifacts (see /understand)
 .ua/

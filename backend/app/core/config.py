@@ -63,6 +63,8 @@ class Settings(BaseSettings):
 
     # YOLO model and inference
     model_path: Path = BACKEND_DIR / "models" / "best.pt"
+    # Re-measure this on the new validation split once a new model exists; 0.25
+    # is ultralytics' default, not a measured operating point.
     confidence_threshold: float = Field(default=0.25, ge=0.0, le=1.0)
     image_size: int = Field(default=640, gt=0)
     video_sampling_interval_seconds: float = Field(default=1.0, gt=0.0)

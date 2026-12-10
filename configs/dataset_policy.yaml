@@ -1,0 +1,95 @@
+version: 1
+
+# ---------------------------------------------------------------------------
+# Shared two-class target. The order defines the YOLO class ids, which the
+# application depends on (backend/app/models/__init__.py restricts stored
+# labels to 'crack' and 'pothole').
+# ---------------------------------------------------------------------------
+target_classes:
+  - {name: crack, id: 0}
+  - {name: pothole, id: 1}
+
+# ---------------------------------------------------------------------------
+# Split policy. Ratios are applied to IMAGE counts, not group counts.
+# ---------------------------------------------------------------------------
+split:
+  ratios: {train: 0.70, val: 0.15, test: 0.15}
+  max_image_ratio_error: 0.02     # achieved vs requested, as a fraction of all images
+  max_class_share_drift: 0.03     # max |split share - whole-dataset share| for each class
+  seed: 20261210
+
+# ---------------------------------------------------------------------------
+# Leakage control. Images that could come from the same video/sequence must
+# never be spread across splits.
+#   use_dhash     - link perceptually near-identical images (Hamming <= dhash_distance)
+#   use_sequences - link images whose numeric stem falls in the same block
+#                   (the RDDC2024-ID release ships no video ids, so numeric
+#                   blocks are a documented *assumption*, not ground truth)
+# ---------------------------------------------------------------------------
+leakage:
+  dhash_distance: 6
+  sequence_block_size: 25
+  max_group_images: 200            # a larger group means the assumption broke: fail, never split it
+  protocols:
+    p0_random:       {use_dhash: false, use_sequences: false}   # optimistic bound only
+    p1_dhash:        {use_dhash: true,  use_sequences: false}
+    p2_blocks_dhash: {use_dhash: true,  use_sequences: true}    # attempted, expected to fail
+  default_protocol: p1_dhash
+  # Measured on 5,852 kept images: only 10 of 556 near-duplicate dHash pairs
+  # fall within +/-25 stem indices and 7 share a 25-stem block; the median pair
+  # is 1,518 indices apart. The release does not number frames in sequence
+  # order, so p2_blocks_dhash merges almost the whole dataset into one group
+  # and is rejected by the max_group_images guard. Kept for the record.
+  notes:
+    p0_random: "Random split without leakage control; documented optimistic upper bound only."
+    p1_dhash: "Perceptual near-duplicates only. Default, because no video ids exist."
+    p2_blocks_dhash: "Adds numeric-stem blocks; empirically invalid for this release."
+
+# ---------------------------------------------------------------------------
+# Where generated artifacts go. All of these are git-ignored except the split
+# lists and the generated document.
+# ---------------------------------------------------------------------------
+outputs:
+  work_dir:    datasets/rddc-id2024/derived
+  dataset_dir: datasets/rddc-id2024/yolo-rddc2024id
+  splits_dir:  splits
+  docs:        docs/DATASET_RDDC2024ID.md
+  link_mode:   hardlink            # hardlink | copy | symlink
+
+# ---------------------------------------------------------------------------
+# Dataset sources. Only explicitly enabled sources are read. Adding a new
+# dataset means adding a block here plus a class_map - no code changes.
+# ---------------------------------------------------------------------------
+sources:
+  rddc2024id:
+    enabled: true
+    label: "RDDC2024-ID (Road Data Driven Challenge 2024)"
+    archive: "datasets/rddc-id2024/Road Data Driven Challenge 2024.zip"
+    raw_dir: "datasets/rddc-id2024/raw"
+    image_dirs: ["RDDC 2024_image"]
+    label_dirs: ["RDDC 2024_label"]
+    image_extensions: [".jpg", ".jpeg", ".png"]
+    classes_file: "RDDC 2024_label/classes.txt"
+    class_map:
+      longitudinal: crack
+      lateral: crack
+      alligator: crack
+      pothole: pothole
+    excluded_classes:
+      others: "Outside the two-class target; a visibly damaged area without a matching crack/pothole label."
+    mixed_excluded_class_policy:
+      coverage_iou_min: 0.30      # an excluded box is redundant if IoU with a retained box >= this
+      coverage_area_min: 0.60     # ... or this fraction of its own area is covered by retained boxes
+      default_for_unflagged_review: exclude
+    unlabeled_images: exclude      # images with no annotation file are not used as negatives
+    duplicate_images: link         # hash-identical copies are kept in one group, never deleted
+
+  # rdd2022 is not downloaded, processed, or referenced by the active pipeline.
+  # Add it here (enabled: true) once its data and license are approved.
+  # rdd2022:
+  #   enabled: false
+  #   label: "RDD2022"
+  #   raw_dir: "datasets/rdd2022/RDD2022"
+  #   image_dirs: ["*/train/images"]
+  #   label_dirs: ["*/train/annotations/xmls"]
+  #   class_map: {D00: crack, D10: crack, D20: crack, D40: pothole}

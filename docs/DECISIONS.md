@@ -50,6 +50,11 @@
 
 ## ADR-007 — Training runs on Google Colab, the application stays local
 
+**Status: withdrawn (Dec 2026).** The dataset converters, Colab notebooks, and
+training scripts under `tools/` were deleted so that a rebuilt dataset and
+training pipeline can replace them. The reasoning below is kept as history of
+what was tried; no training code currently exists in this repository.
+
 **Decision:** Train YOLOv8 on a Google Colab runtime driven through Google's
 official Colab MCP server (`https://colaboratory.googleapis.com/mcp`), then
 copy the resulting `best.pt` back to `backend/models/`. Inference, storage,
@@ -70,3 +75,51 @@ screen is in *Testing* status. Access requires a one-time Google Cloud OAuth
 client created by the user; secrets live only in environment variables, never
 in this repository. No user media leaves the machine — only the public RDD2022
 dataset and model weights move through Colab.
+
+## ADR-008 — Dataset rules live in one policy file
+
+**Decision:** Every dataset-specific rule (target classes, per-source class map, excluded classes, split ratios, leakage grouping, output paths) lives in `configs/dataset_policy.yaml`. `tools/dataset_pipeline/` contains no dataset-specific values.
+
+**Reason:** The previous converters hard-coded RDD2022 paths and class names, so replacing the source meant editing code. A declarative policy makes a second dataset a configuration change, and makes every number in the report reproducible from one file whose hash is recorded in `meta.json`.
+
+**Trade-off:** The policy schema must validate itself; a malformed or contradictory entry fails the run instead of being ignored.
+
+## ADR-009 — The `others` class is dropped only when it is redundant
+
+**Decision:** RDDC2024-ID's `others` boxes are dropped only when each one is covered by a retained crack/pothole box (IoU ≥ 0.30 or ≥ 60% of its area). Images containing only `others` are excluded, not used as negatives. Images with a partially overlapping `others` box are excluded pending individual review, with annotated contact sheets and an editable CSV.
+
+**Reason:** `others` is annotated damage the two-class model cannot express. Dropping it from an image with no other label would teach the model that visible damage is background, and treating such images as negatives would be worse.
+
+**Trade-off:** 512 images that only contain `others` and 248 mixed images stay out of training. The mixed ones can be rescued through `--review` once a human decides.
+
+## ADR-010 — Images without annotation files are excluded
+
+**Decision:** The 1,947 images with no label file are excluded from the active dataset with reason `missing_annotation`.
+
+**Reason:** Absence of an annotation file is not evidence of a damage-free road; the release simply does not label them. Using them as background would inject false negatives.
+
+**Trade-off:** The dataset is smaller. The raw images remain untouched and can be annotated later.
+
+## ADR-011 — Class share is measured by image-level presence
+
+**Decision:** The split constraint applies to image-level class presence: the fraction of images in a split that contain at least one box of the class, with a maximum drift of 3 percentage points per class. Object/box-level share is reported separately but not constrained. If the constraints cannot be satisfied without splitting a leakage group, the run fails.
+
+**Reason:** One image can hold many boxes of one class, so box share gives a single image disproportionate weight in a small split and is not what "does the test set look like the whole dataset" means for a detection task.
+
+**Trade-off:** Box-level balance is not guaranteed. The generated report shows both numbers so the difference is visible.
+
+## ADR-012 — Default split protocol is `p1_dhash`, not `p2_blocks_dhash`
+
+**Decision:** Keep `p0_random`, `p1_dhash`, and `p2_blocks_dhash` defined and generated, but make `p1_dhash` the default. `p2_blocks_dhash` is attempted, rejected by the `max_group_images` guard, and documented with evidence instead of being relaxed.
+
+**Reason:** Measured on the 5,852 kept images, only 556 pairs are within dHash ≤ 6; of those, 10 fall within ±25 stem indices, 7 share a 25-stem block, and the median index distance is 1,518. The release does not number frames in sequence order, so numeric blocks bridge the perceptual graph into one 4,962-image component. Splitting it would either leak massively or fail.
+
+**Trade-off:** `p1_dhash` controls only perceptually near-identical images, so it is a lower bound on real same-video leakage. This limitation is stated wherever the splits are used.
+
+## ADR-013 — Split lists are committed, media is not
+
+**Decision:** Commit `splits/<source>/<protocol>/{train,val,test}.txt` plus `meta.json` (seed, protocol, policy fingerprint, dataset fingerprint, counts, per-split statistics). Keep archives, extracted images, labels, derived artifacts, and built datasets git-ignored.
+
+**Reason:** The lists are small and make an evaluation reproducible without redistributing data whose license and size do not belong in Git. Filenames are numeric stems and carry no personal information.
+
+**Trade-off:** A clone still needs the raw archive before it can rebuild the dataset; the committed lists prove which images were used, not what they look like.

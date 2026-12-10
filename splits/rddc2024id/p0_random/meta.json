@@ -1,0 +1,130 @@
+{
+ "source": "rddc2024id",
+ "protocol": "p0_random",
+ "seed": 20261210,
+ "policy_fingerprint": "d7367c199cb445d7bfe4909110a35dd1db3423c76f07c50d5cf72befdd8fb1b0",
+ "dataset_fingerprint": "bc9f94a7c389d77a773bcd760b68b5fdb68d2b9d0cf4b57ee2004586cfe0c115",
+ "generated_at": "2026-12-10T14:56:40+00:00",
+ "built": false,
+ "counts": {
+  "train": {
+   "images": 3982,
+   "labels": 3982,
+   "crack_boxes": 7609,
+   "pothole_boxes": 3602
+  },
+  "val": {
+   "images": 944,
+   "labels": 944,
+   "crack_boxes": 1809,
+   "pothole_boxes": 869
+  },
+  "test": {
+   "images": 926,
+   "labels": 926,
+   "crack_boxes": 1778,
+   "pothole_boxes": 836
+  }
+ },
+ "split_stats": {
+  "protocol": "p0_random",
+  "options": {
+   "use_dhash": false,
+   "use_sequences": false
+  },
+  "seed": 20261210,
+  "policy_fingerprint": "d7367c199cb445d7bfe4909110a35dd1db3423c76f07c50d5cf72befdd8fb1b0",
+  "class_share_metric": "primary = image-level presence (frac. of images containing the class); secondary = object/box share",
+  "constraints": {
+   "max_image_ratio_error": 0.02,
+   "max_class_share_drift": 0.03,
+   "satisfied": true
+  },
+  "whole": {
+   "images": 5852,
+   "crack_images": 4898,
+   "pothole_images": 2491,
+   "crack_image_share": 0.836979,
+   "pothole_image_share": 0.425666,
+   "crack_boxes": 11196,
+   "pothole_boxes": 5307
+  },
+  "splits": {
+   "train": {
+    "images": 3982,
+    "requested_ratio": 0.7,
+    "achieved_ratio": 0.680451,
+    "ratio_error": 0.019549,
+    "crack_images": 3333,
+    "crack_image_share": 0.837017,
+    "crack_share_drift": 3.8e-05,
+    "pothole_images": 1695,
+    "pothole_image_share": 0.425665,
+    "pothole_share_drift": 1e-06,
+    "crack_boxes": 7609,
+    "crack_box_share": 0.678708,
+    "pothole_boxes": 3602,
+    "pothole_box_share": 0.321292
+   },
+   "val": {
+    "images": 944,
+    "requested_ratio": 0.15,
+    "achieved_ratio": 0.161312,
+    "ratio_error": 0.011312,
+    "crack_images": 790,
+    "crack_image_share": 0.836864,
+    "crack_share_drift": 0.000114,
+    "pothole_images": 402,
+    "pothole_image_share": 0.425847,
+    "pothole_share_drift": 0.000181,
+    "crack_boxes": 1809,
+    "crack_box_share": 0.675504,
+    "pothole_boxes": 869,
+    "pothole_box_share": 0.324496
+   },
+   "test": {
+    "images": 926,
+    "requested_ratio": 0.15,
+    "achieved_ratio": 0.158237,
+    "ratio_error": 0.008237,
+    "crack_images": 775,
+    "crack_image_share": 0.836933,
+    "crack_share_drift": 4.6e-05,
+    "pothole_images": 394,
+    "pothole_image_share": 0.425486,
+    "pothole_share_drift": 0.00018,
+    "crack_boxes": 1778,
+    "crack_box_share": 0.680184,
+    "pothole_boxes": 836,
+    "pothole_box_share": 0.319816
+   }
+  },
+  "groups": {
+   "protocol": "p0_random",
+   "options": {
+    "use_dhash": false,
+    "use_sequences": false
+   },
+   "groups": 5852,
+   "images": 5852,
+   "largest_group": 1,
+   "mean_group_size": 1.0,
+   "multi_image_groups": 0
+  }
+ },
+ "triage": {
+  "kept": 5852,
+  "excluded": 3196,
+  "reasons": {
+   "exclude_excluded_box_disjoint": 489,
+   "exclude_excluded_box_pending_review": 248,
+   "exclude_excluded_class_only": 512,
+   "keep_excluded_box_redundant": 33,
+   "kept": 5819,
+   "missing_annotation": 1947
+  },
+  "review_pending": 248,
+  "review_reviewed": 0
+ },
+ "class_share_metric": "primary = image-level presence (frac. of images containing the class); secondary = object/box share"
+}

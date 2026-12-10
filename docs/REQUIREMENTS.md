@@ -55,7 +55,8 @@ Priority: **P0** = required for MVP; **P1** = important after core; **P2** = opt
 - Default max image size: 15 MB.
 - Default max video size: 250 MB.
 - Default max video duration: 5 minutes.
-- Default inference confidence threshold: 0.25; configurable.
+- Default inference confidence threshold: 0.25; configurable. Re-measure this
+  on the new validation split once a new model exists.
 - Default video sampling interval: 1 frame per second; configurable.
 - Default maximum video processing resolution: 1280 px on the longer side; configurable.
 - These are project defaults, not universal technical limits. Adjust after testing on the target machine.

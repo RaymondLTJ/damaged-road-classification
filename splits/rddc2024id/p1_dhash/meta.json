@@ -1,0 +1,131 @@
+{
+ "source": "rddc2024id",
+ "protocol": "p1_dhash",
+ "seed": 20261210,
+ "policy_fingerprint": "d7367c199cb445d7bfe4909110a35dd1db3423c76f07c50d5cf72befdd8fb1b0",
+ "dataset_fingerprint": "8f81668740ad03e1a7c7ea6027a92f988a2c77850bd925c1c3ee9a29f6baef14",
+ "generated_at": "2026-12-10T14:57:09+00:00",
+ "built": true,
+ "counts": {
+  "train": {
+   "images": 4097,
+   "labels": 4097,
+   "crack_boxes": 7826,
+   "pothole_boxes": 3714
+  },
+  "val": {
+   "images": 921,
+   "labels": 921,
+   "crack_boxes": 1793,
+   "pothole_boxes": 833
+  },
+  "test": {
+   "images": 834,
+   "labels": 834,
+   "crack_boxes": 1577,
+   "pothole_boxes": 760
+  }
+ },
+ "split_stats": {
+  "protocol": "p1_dhash",
+  "options": {
+   "use_dhash": true,
+   "use_sequences": false
+  },
+  "seed": 20261210,
+  "policy_fingerprint": "d7367c199cb445d7bfe4909110a35dd1db3423c76f07c50d5cf72befdd8fb1b0",
+  "class_share_metric": "primary = image-level presence (frac. of images containing the class); secondary = object/box share",
+  "constraints": {
+   "max_image_ratio_error": 0.02,
+   "max_class_share_drift": 0.03,
+   "satisfied": true
+  },
+  "whole": {
+   "images": 5852,
+   "crack_images": 4898,
+   "pothole_images": 2491,
+   "crack_image_share": 0.836979,
+   "pothole_image_share": 0.425666,
+   "crack_boxes": 11196,
+   "pothole_boxes": 5307
+  },
+  "splits": {
+   "train": {
+    "images": 4097,
+    "requested_ratio": 0.7,
+    "achieved_ratio": 0.700103,
+    "ratio_error": 0.000103,
+    "crack_images": 3429,
+    "crack_image_share": 0.836954,
+    "crack_share_drift": 2.5e-05,
+    "pothole_images": 1744,
+    "pothole_image_share": 0.425677,
+    "pothole_share_drift": 1.1e-05,
+    "crack_boxes": 7826,
+    "crack_box_share": 0.678163,
+    "pothole_boxes": 3714,
+    "pothole_box_share": 0.321837
+   },
+   "val": {
+    "images": 921,
+    "requested_ratio": 0.15,
+    "achieved_ratio": 0.157382,
+    "ratio_error": 0.007382,
+    "crack_images": 771,
+    "crack_image_share": 0.837134,
+    "crack_share_drift": 0.000155,
+    "pothole_images": 392,
+    "pothole_image_share": 0.425624,
+    "pothole_share_drift": 4.2e-05,
+    "crack_boxes": 1793,
+    "crack_box_share": 0.682788,
+    "pothole_boxes": 833,
+    "pothole_box_share": 0.317212
+   },
+   "test": {
+    "images": 834,
+    "requested_ratio": 0.15,
+    "achieved_ratio": 0.142515,
+    "ratio_error": 0.007485,
+    "crack_images": 698,
+    "crack_image_share": 0.83693,
+    "crack_share_drift": 4.8e-05,
+    "pothole_images": 355,
+    "pothole_image_share": 0.425659,
+    "pothole_share_drift": 7e-06,
+    "crack_boxes": 1577,
+    "crack_box_share": 0.674797,
+    "pothole_boxes": 760,
+    "pothole_box_share": 0.325203
+   }
+  },
+  "groups": {
+   "protocol": "p1_dhash",
+   "options": {
+    "use_dhash": true,
+    "use_sequences": false
+   },
+   "groups": 5388,
+   "images": 5852,
+   "largest_group": 118,
+   "mean_group_size": 1.086,
+   "multi_image_groups": 239
+  }
+ },
+ "triage": {
+  "kept": 5852,
+  "excluded": 3196,
+  "reasons": {
+   "exclude_excluded_box_disjoint": 489,
+   "exclude_excluded_box_pending_review": 248,
+   "exclude_excluded_class_only": 512,
+   "keep_excluded_box_redundant": 33,
+   "kept": 5819,
+   "missing_annotation": 1947
+  },
+  "review_pending": 248,
+  "review_reviewed": 0
+ },
+ "class_share_metric": "primary = image-level presence (frac. of images containing the class); secondary = object/box share",
+ "dataset_yaml": "C:/MyProjects/roadwatch/datasets/rddc-id2024/yolo-rddc2024id/dataset.yaml"
+}
