@@ -86,6 +86,25 @@ def test_config_hash_is_stable_and_order_independent() -> None:
     assert run_experiment._config_hash(first) != run_experiment._config_hash(changed)
 
 
+def test_training_time_accumulates_across_resumes(tmp_path) -> None:
+    record = tmp_path / "A1.json"
+    segments, total = run_experiment._merge_training_segments(record, 3600.0, False)
+    assert total == 3600.0
+    record.write_text(json.dumps({"training_segments": segments}), encoding="utf-8")
+
+    segments, total = run_experiment._merge_training_segments(record, 600.0, True)
+    assert total == 4200.0
+    assert [entry["resumed"] for entry in segments] == [False, True]
+
+
+def test_training_time_survives_a_corrupt_previous_record(tmp_path) -> None:
+    record = tmp_path / "A1.json"
+    record.write_text("{not json", encoding="utf-8")
+    segments, total = run_experiment._merge_training_segments(record, 120.0, False)
+    assert total == 120.0
+    assert len(segments) == 1
+
+
 def test_shipped_configs_load_and_match_their_ids() -> None:
     from pathlib import Path
 

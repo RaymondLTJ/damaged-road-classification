@@ -50,6 +50,7 @@ SUMMARY_FIELDS = [
     "precision", "recall", "f1", "best_confidence", "crack_ap50", "pothole_ap50",
     "crack_ap50_95", "pothole_ap50_95", "train_hours", "inference_ms",
     "params_m", "weights_mb", "seed", "git_commit", "config_hash", "eval_split",
+    "selected_weights",
 ]
 
 
@@ -115,6 +116,7 @@ def _train(config: dict, resume: bool) -> dict:
         started = time.perf_counter()
         model.train(resume=True)
         elapsed = time.perf_counter() - started
+        resumed = True
     else:
         weights = config.get("model")
         if not weights:
@@ -124,6 +126,7 @@ def _train(config: dict, resume: bool) -> dict:
         started = time.perf_counter()
         model.train(data=str(_resolve(config["data"])), **train_cfg)
         elapsed = time.perf_counter() - started
+        resumed = False
 
     best = run_dir / "weights" / "best.pt"
     if not best.is_file():
@@ -136,6 +139,7 @@ def _train(config: dict, resume: bool) -> dict:
         "best": best,
         "last": last,
         "train_seconds": elapsed,
+        "resumed": resumed,
         "parameters": _parameters(YOLO(str(best))),
     }
 
@@ -261,6 +265,7 @@ def rebuild_summary() -> pathlib.Path:
                 "git_commit": record.get("git_commit", ""),
                 "config_hash": record.get("config_hash", ""),
                 "eval_split": metrics.get("split", ""),
+                "selected_weights": metrics.get("selected_weights", ""),
             })
     return out
 
@@ -272,6 +277,27 @@ def _num(value) -> str:
         return f"{float(value):.4f}"
     except (TypeError, ValueError):
         return str(value)
+
+
+def _merge_training_segments(previous_record: pathlib.Path, seconds: float,
+                             resumed: bool) -> tuple[list[dict], float]:
+    """Accumulate wall-clock training time across resumed segments.
+
+    A run that was interrupted and resumed trains twice but is not two runs.
+    Keeping the segments and summing them reports the real cost of producing the
+    checkpoint; `training_seconds` alone would only describe the last segment.
+    """
+    segments: list[dict] = []
+    if previous_record.is_file():
+        try:
+            existing = common.read_json(previous_record)
+            segments = [dict(entry) for entry in existing.get("training_segments") or []]
+        except (ValueError, OSError):
+            segments = []
+    segments.append({"seconds": round(seconds, 1), "resumed": bool(resumed),
+                     "at": common.utc_now()})
+    total = sum(float(entry.get("seconds", 0.0)) for entry in segments)
+    return segments, total
 
 
 def run(config_path: pathlib.Path, *, resume: bool = False) -> dict:
@@ -300,9 +326,13 @@ def run(config_path: pathlib.Path, *, resume: bool = False) -> dict:
 
     try:
         training = _train(config, resume)
+        segments, total = _merge_training_segments(
+            record_path(experiment_id), training["train_seconds"], training["resumed"]
+        )
         record.update({
-            "training_seconds": training["train_seconds"],
-            "training_hours": training["train_seconds"] / 3600.0,
+            "training_segments": segments,
+            "training_seconds": total,
+            "training_hours": total / 3600.0,
             "best_checkpoint": str(training["best"]),
             "weights_mb": training["best"].stat().st_size / 1_000_000,
             "parameters": training["parameters"],

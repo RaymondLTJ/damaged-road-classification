@@ -136,8 +136,14 @@ runtime reset.
 
 ## 7. Colab runbook
 
-Two things must be true before a run: the MCP `colab` server must be
-authorized, and the built dataset must be carried over once (it is git-ignored).
+Two things must be true before a run: the built dataset must be carried over
+once (it is git-ignored), and the repository must be pushed so the runtime can
+clone `tools/experiments/`.
+
+The supported path is the notebook `RoadWatch_Experiments.ipynb`: open it in
+Colab, set the experiment list in cell 1, and run top to bottom. It verifies the
+dataset checksum, runs the smoke test, trains, and copies the records back. The
+commands below are the same steps by hand.
 
 ```bash
 # 0. verify the plumbing locally before spending GPU time (CPU, ~2 min)
