@@ -123,3 +123,43 @@ dataset and model weights move through Colab.
 **Reason:** The lists are small and make an evaluation reproducible without redistributing data whose license and size do not belong in Git. Filenames are numeric stems and carry no personal information.
 
 **Trade-off:** A clone still needs the raw archive before it can rebuild the dataset; the committed lists prove which images were used, not what they look like.
+
+## ADR-014 — Train the native five-class taxonomy, emit two classes
+
+**Decision:** Training uses RDDC2024-ID's native classes (`longitudinal`, `lateral`, `alligator`, `pothole`, `others`). Predictions are merged back to `crack` (first three) and `pothole` before evaluation and before the application sees them. `others` is trained and then dropped. A class-wise NMS runs after the merge so overlapping crack subtypes do not duplicate; crack and pothole are never suppressed against each other.
+
+**Reason:** The two-class target forces three visually different crack morphologies into one class, which may cost accuracy at training time even though the product only needs "crack". Keeping the native labels costs nothing and makes the taxonomy question a controlled experiment instead of an assumption. Dropping `others` from the output keeps the application contract unchanged.
+
+**Trade-off:** A five-class model can confuse subtypes at inference. Measured on the v1 checkpoint, class confusion was only 2.2% of matched predictions, so the merge is not expected to dominate. The post-merge NMS adds a small amount of code that must be tested.
+
+## ADR-015 — Diagnostics are automated; manual image review is not a gate
+
+**Decision:** Dataset quality and model error claims come from `tools/experiments/` reports: split integrity, near-duplicate pairs, raw→built reconciliation, annotation geometry outliers, per-class TP/localisation/confusion/duplicate/background/FN counts, and a confidence sweep. Contact sheets exist as an optional convenience but are never required to proceed.
+
+**Reason:** A single reviewer cannot inspect thousands of images consistently, and an unbounded "look at the errors" step has no exit criterion. Every claim in the report is a number that a second person can recompute from committed splits and a checkpoint.
+
+**Trade-off:** The audit cannot detect damage that no annotator marked. The missing-label probe is therefore advisory: it flags unlabelled regions the model scores highly, and never converts them into labels.
+
+## ADR-016 — The experiment record is the evidence; weights are artifacts
+
+**Decision:** Each run writes `experiments/records/<id>.json` containing the full config, its hash, the git commit and dirty flag, timings, parameter count, weight size, and validation metrics. `experiments/summary.csv` is regenerated from those records. Weights, plots, and prediction dumps stay under `experiments/runs/` and are git-ignored.
+
+**Reason:** Results must be auditable from a clone without transferring multi-gigabyte checkpoints. A failed run is recorded too, so a hypothesis is not silently retried forever.
+
+**Trade-off:** Reproducing a number requires retraining or fetching the checkpoint from external storage. The record proves what was configured, not what the weights contain.
+
+## ADR-017 — Selection on validation only; the test split is evaluated once
+
+**Decision:** Model and hyperparameter selection uses the 921-image validation split. The 834-image test split is evaluated once, for the frozen final model, and is not used to pick between runs.
+
+**Reason:** Reusing the test set to choose a model leaks it into the design and inflates the reported score. The measured baseline (`mAP50 = 0.264`) was obtained on this test split and stays comparable only if it is touched once more.
+
+**Trade-off:** Validation noise (roughly 0.01–0.015 mAP50 at this size) limits how confidently small differences can be claimed. Differences below that floor are reported as ties.
+
+## ADR-018 — Taxonomy and dataset size are separate experiments
+
+**Decision:** `T1` changes only the class space, on exactly the same images and splits as the two-class dataset. `D1` adds the 1,219 audit-vetted `others`-only images to the **training split only**, on the same taxonomy as its reference run. The two are never combined in one step until each has been measured alone.
+
+**Reason:** The two interventions have different explanations and different risks. Changing both at once would make a positive or negative result unassignable. The recovered images also only become valid labels in a five-class world, so they cannot be added to a two-class reference run at all.
+
+**Trade-off:** One extra training run is needed to attribute the effect. The recovered images must be near-duplicate-checked against val/test (30 were blocked) so the addition does not leak.

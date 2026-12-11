@@ -8,7 +8,8 @@
     "docs/API_CONTRACT.md",
     "docs/TEST_PLAN.md",
     "docs/IMPLEMENTATION_PLAN.md",
-    "docs/OPENCODE_WORKFLOW.md"
+    "docs/OPENCODE_WORKFLOW.md",
+    "docs/EXPERIMENTS.md"
   ],
   "mcp": {
     "servers": {

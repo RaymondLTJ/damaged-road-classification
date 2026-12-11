@@ -1,0 +1,66 @@
+version: 1
+
+# ---------------------------------------------------------------------------
+# Native five-class taxonomy used ONLY for training experiments.
+#
+# The application contract stays two classes (crack, pothole). A model trained
+# with these classes is evaluated after merging predictions back to two classes
+# (see tools/experiments/taxonomy.py). `others` is an auxiliary class: trained,
+# then dropped from application output.
+#
+# Images and split membership are NOT re-derived here. They are copied from the
+# committed p1_dhash lists, so a two-class and a five-class run use the exact
+# same images.
+# ---------------------------------------------------------------------------
+target_classes:
+  - {name: longitudinal, id: 0}
+  - {name: lateral, id: 1}
+  - {name: alligator, id: 2}
+  - {name: pothole, id: 3}
+  - {name: others, id: 4}
+
+split:
+  ratios: {train: 0.70, val: 0.15, test: 0.15}
+  max_image_ratio_error: 0.02
+  max_class_share_drift: 0.03
+  seed: 20261210
+
+leakage:
+  dhash_distance: 6
+  sequence_block_size: 25
+  max_group_images: 200
+  protocols:
+    p1_dhash: {use_dhash: true, use_sequences: false}
+  default_protocol: p1_dhash
+  notes:
+    p1_dhash: "Inherited from configs/dataset_policy.yaml; no new split is generated."
+
+outputs:
+  work_dir:    datasets/rddc-id2024/derived
+  dataset_dir: datasets/rddc-id2024/yolo-rddc2024id-5class
+  splits_dir:  splits
+  docs:        docs/DATASET_RDDC2024ID.md
+  link_mode:   hardlink
+
+sources:
+  rddc2024id_5class:
+    enabled: true
+    label: "RDDC2024-ID native five-class variant"
+    raw_dir: "datasets/rddc-id2024/raw"
+    image_dirs: ["RDDC 2024_image"]
+    label_dirs: ["RDDC 2024_label"]
+    image_extensions: [".jpg", ".jpeg", ".png"]
+    classes_file: "RDDC 2024_label/classes.txt"
+    class_map:
+      longitudinal: longitudinal
+      lateral: lateral
+      alligator: alligator
+      pothole: pothole
+      others: others
+    excluded_classes: {}
+    mixed_excluded_class_policy:
+      coverage_iou_min: 0.30
+      coverage_area_min: 0.60
+      default_for_unflagged_review: exclude
+    unlabeled_images: exclude
+    duplicate_images: link

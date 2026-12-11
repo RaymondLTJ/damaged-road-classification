@@ -1,0 +1,179 @@
+# Experiment protocol and plan
+
+This document is the contract for how training experiments are run, compared, and
+reported. It exists so that a result can be checked without guessing what was
+changed. `experiments/records/*.json` holds the measured evidence;
+`experiments/summary.csv` is generated from those records.
+
+## 1. Rules
+
+1. **Selection uses validation only.** The 921-image `val` split decides which
+   model and which settings continue. The 834-image `test` split is evaluated
+   once, for the frozen final model.
+2. **One change per run.** A run that changes two things cannot attribute its
+   result. The exception is a fallback run explicitly labelled as combined.
+3. **Every run is recorded**, including failed runs. A failed run is still
+   evidence that a configuration does not work on the available hardware.
+4. **No manual image review as a gate.** Diagnostics come from
+   `docs/DIAGNOSTICS.md` and `docs/DATASET_AUDIT.md`, which are generated.
+5. **Five-class models are scored as two-class models.** Every run goes through
+   `python -m tools.experiments.cli taxonomy-eval`, which merges the native
+   classes back to `crack`/`pothole` with post-merge NMS before computing AP.
+   Scores from Ultralytics' own validator are not comparable across taxonomies
+   and are not used for selection.
+6. **A difference smaller than the noise floor is a tie.** On 921 validation
+   images the floor is roughly 0.01–0.015 mAP50. Anything smaller is written as
+   "no measurable change", not as a win.
+
+## 2. Baseline to beat (measured, not estimated)
+
+The v1 checkpoint is a two-class `yolov8n` trained at 640 px with Ultralytics'
+default augmentation recipe and evaluated on the sealed test split.
+
+| Split | Images | P | R | mAP50 | mAP50-95 |
+|---|---|---|---|---|---|
+| test | 834 | 0.372 | 0.305 | **0.2641** | **0.1140** |
+
+| Class | AP50 | AP50-95 |
+|---|---|---|
+| crack | 0.3141 | 0.1416 |
+| pothole | 0.2140 | 0.0865 |
+
+Validation at the best epoch was mAP50 0.258 / mAP50-95 0.113, on a run that
+stopped at epoch 93 with its best epoch at 73. The target of mAP50 ≥ 0.85 is a
+stretch goal, not a promise: nothing measured so far supports assuming it is
+reachable on this dataset.
+
+## 3. What the automated diagnostics measured
+
+Full numbers: `docs/DATASET_AUDIT.md` and `docs/DIAGNOSTICS.md`. The parts that
+change the plan:
+
+| Finding | Value | Consequence |
+|---|---|---|
+| Split integrity | PASS, 0 cross-split near-duplicates | the comparison is not inflated by leakage |
+| Raw → built label reconciliation | 16,503 / 16,503 boxes | no labels lost in conversion |
+| Recoverable images (excluded only because they hold `others`) | 1,219, all train-safe | a real data-size lever exists, tested separately |
+| Proposal recall at IoU 0.5 (any class) | 2,283 / 2,626 = **86.9 %** | the model already *finds* most damage; AP is lost on ranking and box quality |
+| Best F1 operating point | 0.355 @ confidence 0.12 | the current default threshold is far from the F1 optimum |
+| Class confusion | 617 = **2.2 %** of matched predictions | taxonomy is a secondary lever, not the main one |
+| Localisation errors vs class confusion | > 5× | resolution and box-regression capacity come first |
+
+Interpretation: this is not a detection-recall problem, it is a
+precision/ranking problem. The plan therefore starts with capacity and input
+resolution, and only then spends budget on taxonomy and augmentation.
+
+## 4. Screen A1–A3 (approved, 12–15 GPU-hour budget)
+
+All three runs use the same dataset (`p1_dhash` two-class split), the same
+optimizer, the same low-mosaic recipe, the same seed, and the same evaluation
+harness. The only differences are the ones named in the table.
+
+| ID | Model | imgsz | Epochs | Batch | Isolates | Est. GPU-h |
+|---|---|---|---|---|---|---|
+| A1 | `yolov8n` | 640 | 50 | 16 | reference point under the shared recipe | ≈1.8 |
+| A2 | `yolov8s` | 640 | 50 | 16 | **capacity** (A2 − A1) | ≈4.2 |
+| A3 | `yolov8s` | 960 | 40 | 8 | **resolution** (A3 − A2) | ≈6.0 |
+
+The hour figures are estimates for a T4 at those resolutions and will be
+replaced by the measured `train_hours` in each record after the run. A3 uses 40
+epochs because 960 px costs about 2.25× the compute per epoch: A3 − A2 is
+therefore an **iso-compute** comparison, not an iso-epoch one, and is reported
+that way. A1 − A2 is iso-epoch.
+
+Why this recipe differs from v1: `mosaic: 0.2` with `close_mosaic: 10` instead
+of the default 1.0, `mixup: 0` and `copy_paste: 0`. v1 peaked late (epoch 73 of
+93) which is consistent with heavy mosaic slowing convergence on a dataset whose
+objects are long, thin, and often already partially occluded. This is a
+hypothesis under test, not an established fact; A1 is the run that tests it
+against the v1 validation number.
+
+Augmentation ratio note: `scale: 0.5` and the low mosaic keep more of each
+crack's original geometry, which matters because crack aspect ratio p90 ≈ 7 and
+aggressive mosaic cuts cracks into fragments the annotator never labelled.
+
+### Decision rules
+
+Read the validation column of `experiments/summary.csv` after all three finish.
+
+| Observation | Decision |
+|---|---|
+| A2 − A1 ≥ 0.015 mAP50 | capacity matters: continue with `yolov8s` as the base for T1/D1 |
+| A2 − A1 < 0.015 | nano is not the bottleneck: run the next stage on `yolov8n` and spend the saved hours on data and resolution |
+| A3 − A2 ≥ 0.015 | resolution matters: promote 960 px to the base recipe, and consider 1280 px for the final run if the budget allows |
+| A3 − A2 < 0.015 | 640 px is sufficient: drop 960 px and put the budget into data and labels |
+| both < 0.015 | architecture is not the lever. Go to D1 (data size) and to the loss/augmentation experiment before trying larger models |
+
+No further experiment is scheduled until these numbers exist. The list below is
+a dependency graph, not a queue.
+
+## 5. Follow-ups (defined, not yet run)
+
+| ID | Change | Depends on | Why it is separate |
+|---|---|---|---|
+| T1 | native five-class taxonomy, same images, same splits | A1–A3 winner | isolates the class space only; post-merge NMS keeps output two-class |
+| D1 | add the 1,219 recovered `others`-only images to **train only** | T1 (they need a five-class label space) | isolates dataset size from taxonomy |
+| R1 | winner at 1280 px | A3 showing resolution helps | only worth the compute if the trend is established |
+| L1 | box-loss / anchor trade-off, e.g. `box: 7.5`, `cls: 0.5`, and DIoU vs CIoU | A1–A3 result | long thin boxes are a known YOLO weakness; test after resolution is settled |
+
+`T1` and `D1` are built and ready: `configs/dataset_policy_5class.yaml`,
+`python -m tools.experiments.cli variant`, and the 5-class dataset at
+`datasets/rddc-id2024/yolo-rddc2024id-5class` (train 5,316 / val 921 / test 834,
+identical val/test membership to the two-class dataset).
+
+## 6. Budget
+
+| Batch | Runs | Est. GPU-h | Status |
+|---|---|---|---|
+| Screen | A1, A2, A3 | 12 | approved, ready to start |
+| Attributions | T1, D1 | 8–9 | defined, starts after the screen result |
+| Conditional | R1, L1 | 6–10 | only if the decision rules call for them |
+
+Resume support: `--resume` loads `<project>/<name>/weights/last.pt`, and
+`save_period: 10` keeps `last.pt` current, so a disconnect costs at most ten
+epochs. Point `project` at the mounted Drive directory so checkpoints survive a
+runtime reset.
+
+## 7. Colab runbook
+
+```bash
+# 1. clone the repository at the pinned commit and mount Drive
+git clone <repo> roadwatch && cd roadwatch
+# 2. dataset: upload or rebuild datasets/rddc-id2024/yolo-rddc2024id
+#    (the built dataset is git-ignored on purpose)
+
+# 3. one run at a time, resumable
+python -m tools.experiments.cli train --config experiments/configs/A1_yolov8n_640.yaml
+python -m tools.experiments.cli train --config experiments/configs/A1_yolov8n_640.yaml --resume
+
+# 4. rebuild the comparison table and copy the records back
+python -m tools.experiments.cli summary
+```
+
+`experiments/records/*.json` and `experiments/summary.csv` are the only files
+that need to come back into Git. Weights stay on Drive.
+
+When a run finishes, also record the operating point the application should use:
+
+```bash
+python -m tools.experiments.cli taxonomy-eval \
+  --model experiments/runs/A2_yolov8s_640/weights/best.pt --split val
+```
+
+The reported `best_f1_confidence` is the threshold to put in the application
+settings; the current 0.25 default is not the F1 optimum for this data.
+
+## 8. Known limitations
+
+- **Validation noise** at 921 images is roughly 0.01–0.015 mAP50. Single-seed
+  differences below that are not claims.
+- **`p1_dhash` only blocks perceptually near-identical images.** Same-video
+  frames that changed enough to differ perceptually can still cross splits, so
+  the reported score is an upper bound on generalisation.
+- **Inference timing measured on this machine is CPU-only** and is not
+  comparable to Colab GPU timings. It is reported for the local application,
+  not for ranking models.
+- **The audit cannot find unlabelled damage.** The missing-label probe is
+  advisory and never writes labels.
+- **Confidence is not severity**, and none of these metrics say a road needs
+  repair.

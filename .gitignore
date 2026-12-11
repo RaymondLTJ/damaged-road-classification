@@ -35,6 +35,11 @@ datasets/*
 # Generated knowledge-graph artifacts (see /understand)
 .ua/
 
+# Experiment artifacts: checkpoints, plots, cached predictions, reports.
+# The committed evidence is experiments/{configs,records,summary.csv}.
+experiments/runs/
+reports/
+
 # Editors / OS
 .vscode/
 .idea/

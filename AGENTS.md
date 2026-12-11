@@ -26,6 +26,7 @@ You are working on **RoadWatch Indonesia**, a local-first academic MVP for detec
 6. `docs/TEST_PLAN.md` — test strategy and acceptance checks.
 7. `docs/IMPLEMENTATION_PLAN.md` — implementation phases and task order.
 8. `docs/OPENCODE_WORKFLOW.md` — recommended prompts and agent workflow.
+9. `docs/EXPERIMENTS.md` — training experiment protocol, budget, and decision rules.
 
 ## Working rules
 

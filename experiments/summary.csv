@@ -1,0 +1,1 @@
+id,status,hypothesis,model,imgsz,epochs,map50,map50_95,precision,recall,f1,best_confidence,crack_ap50,pothole_ap50,crack_ap50_95,pothole_ap50_95,train_hours,inference_ms,params_m,weights_mb,seed,git_commit,config_hash,eval_split

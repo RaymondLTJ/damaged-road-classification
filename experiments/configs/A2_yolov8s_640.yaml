@@ -1,0 +1,39 @@
+id: A2
+hypothesis: "Model capacity is a bottleneck: yolov8s should beat yolov8n at the same resolution."
+notes: >
+  Identical to A1 except the backbone. A2 - A1 isolates capacity at 640 px.
+model: yolov8s.pt
+data: datasets/rddc-id2024/yolo-rddc2024id/dataset.yaml
+gt_dataset: datasets/rddc-id2024/yolo-rddc2024id
+project: experiments/runs
+name: A2_yolov8s_640
+
+train:
+  epochs: 50
+  imgsz: 640
+  batch: 16
+  device: 0
+  workers: 2
+  optimizer: AdamW
+  lr0: 0.001667
+  lrf: 0.01
+  momentum: 0.937
+  weight_decay: 0.0005
+  warmup_epochs: 1.0
+  patience: 15
+  seed: 42
+  deterministic: true
+  cache: disk
+  mosaic: 0.2
+  close_mosaic: 10
+  mixup: 0.0
+  copy_paste: 0.0
+  scale: 0.5
+  save_period: 10
+  plots: true
+
+eval:
+  mode: taxonomy
+  split: val
+  conf: 0.001
+  nms_iou: 0.6

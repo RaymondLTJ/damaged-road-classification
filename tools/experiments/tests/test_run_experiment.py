@@ -1,0 +1,99 @@
+"""Tests for the experiment record/summary layer.
+
+No training is started here: only the parts that turn a record into the
+committed comparison table are exercised.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+
+from tools.experiments import run_experiment
+
+
+def _record(experiment_id: str = "A9") -> dict:
+    return {
+        "id": experiment_id,
+        "status": "completed",
+        "hypothesis": "synthetic",
+        "model": "yolov8n.pt",
+        "imgsz": 640,
+        "epochs_requested": 50,
+        "seed": 42,
+        "git_commit": "abc1234",
+        "config_hash": "deadbeef",
+        "training_hours": 1.5,
+        "parameters_m": 3.01,
+        "weights_mb": 6.2,
+        "metrics": {
+            "split": "val",
+            "map50": 0.2641,
+            "map50_95": 0.1140,
+            "precision_at_best_f1": 0.372,
+            "recall_at_best_f1": 0.305,
+            "f1_at_best_f1": 0.334,
+            "best_f1_confidence": 0.12,
+            "inference_ms_per_image": 35.5,
+            "per_class": {
+                "crack": {"ap50": 0.3141, "ap50_95": 0.1416},
+                "pothole": {"ap50": 0.2140, "ap50_95": 0.0865},
+            },
+        },
+    }
+
+
+def test_rebuild_summary_writes_one_row_per_record(tmp_path, monkeypatch) -> None:
+    records = tmp_path / "records"
+    records.mkdir()
+    (records / "A9.json").write_text(json.dumps(_record()), encoding="utf-8")
+    monkeypatch.setattr(run_experiment.common, "EXPERIMENTS_DIR", tmp_path)
+
+    path = run_experiment.rebuild_summary()
+    assert path == tmp_path / "summary.csv"
+
+    with path.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["id"] == "A9"
+    assert row["map50"] == "0.2641"
+    assert row["crack_ap50"] == "0.3141"
+    assert row["pothole_ap50"] == "0.2140"
+    assert row["eval_split"] == "val"
+    assert list(row) == run_experiment.SUMMARY_FIELDS
+
+
+def test_summary_keeps_failed_runs_visible(tmp_path, monkeypatch) -> None:
+    records = tmp_path / "records"
+    records.mkdir()
+    failed = _record("A8")
+    failed.update({"status": "failed", "metrics": {}, "error": "CUDA out of memory"})
+    (records / "A8.json").write_text(json.dumps(failed), encoding="utf-8")
+    monkeypatch.setattr(run_experiment.common, "EXPERIMENTS_DIR", tmp_path)
+
+    with run_experiment.rebuild_summary().open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert rows[0]["status"] == "failed"
+    assert rows[0]["map50"] == ""
+
+
+def test_config_hash_is_stable_and_order_independent() -> None:
+    first = {"id": "A1", "train": {"imgsz": 640, "batch": 16}}
+    second = {"train": {"batch": 16, "imgsz": 640}, "id": "A1"}
+    assert run_experiment._config_hash(first) == run_experiment._config_hash(second)
+    changed = {"id": "A1", "train": {"imgsz": 960, "batch": 16}}
+    assert run_experiment._config_hash(first) != run_experiment._config_hash(changed)
+
+
+def test_shipped_configs_load_and_match_their_ids() -> None:
+    from pathlib import Path
+
+    configs = Path(run_experiment.common.REPO_ROOT) / "experiments" / "configs"
+    paths = sorted(configs.glob("A*.yaml"))
+    assert paths, "expected the A1-A3 screen configs to be committed"
+    for path in paths:
+        config = run_experiment.load_config(path)
+        assert config["id"] in path.name
+        assert config["train"]["imgsz"] in (640, 960)
+        assert config["eval"]["split"] == "val"
