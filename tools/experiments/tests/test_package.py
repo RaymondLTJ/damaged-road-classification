@@ -55,6 +55,30 @@ def test_package_requires_a_manifest(tmp_path) -> None:
         package_dataset.build(dataset, tmp_path / "out.zip")
 
 
+def test_package_ignores_cache_files_next_to_images(tmp_path) -> None:
+    """`cache: disk` leaves <stem>.npy beside each image; it is not dataset content."""
+    dataset = _built_dataset(tmp_path)
+    (dataset / "images" / "train" / "1.npy").write_bytes(b"\x93NUMPY")
+    out = tmp_path / "dataset.zip"
+    result = package_dataset.build(dataset, out)
+
+    assert result["counts"]["images"] == {"train": 2, "val": 1, "test": 1}
+    with zipfile.ZipFile(out) as archive:
+        names = set(archive.namelist())
+    assert "images/train/1.npy" not in names
+    assert "images/train/1.png" in names
+
+
+def test_image_index_prefers_the_image_over_its_cache_file(tmp_path) -> None:
+    from tools.experiments import common
+
+    dataset = _built_dataset(tmp_path)
+    (dataset / "images" / "train" / "1.npy").write_bytes(b"\x93NUMPY")
+    index = common.image_index(dataset, "train")
+    assert index["1"].name == "1.png"
+    assert "1" in index and len(index) == 2
+
+
 def test_remap_points_the_yaml_at_the_new_location(tmp_path) -> None:
     dataset = _built_dataset(tmp_path)
     path = package_dataset.remap(dataset)

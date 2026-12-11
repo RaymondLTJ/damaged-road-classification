@@ -163,6 +163,22 @@ def cmd_train(args) -> int:
     return 0 if record["status"] == "completed" else 1
 
 
+def cmd_evaluate(args) -> int:
+    record = run_experiment.evaluate_only(
+        pathlib.Path(args.config),
+        best=args.best,
+        last=args.last,
+    )
+    metrics = record.get("metrics") or {}
+    print(f"{record['id']}: {record['status']} "
+          f"(evaluated without retraining, weights={metrics.get('selected_weights')})")
+    print(f"  mAP50={metrics.get('map50'):.4f} mAP50-95={metrics.get('map50_95'):.4f} "
+          f"P={metrics.get('precision_at_best_f1'):.3f} "
+          f"R={metrics.get('recall_at_best_f1'):.3f}")
+    print(f"record: {run_experiment.record_path(record['id'])}")
+    return 0
+
+
 def cmd_diagnostics(args) -> int:
     audit = audit_dataset.run(
         dataset_dir=pathlib.Path(args.dataset),
@@ -277,6 +293,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--config", required=True)
     p.add_argument("--resume", action="store_true")
     p.set_defaults(func=cmd_train)
+
+    p = sub.add_parser("evaluate", help="score an existing checkpoint and write its record")
+    p.add_argument("--config", required=True)
+    p.add_argument("--best", default=None)
+    p.add_argument("--last", default=None)
+    p.set_defaults(func=cmd_evaluate)
 
     p = sub.add_parser("diagnostics", help="compose docs/DIAGNOSTICS.md")
     p.add_argument("--dataset", default=str(common.DEFAULT_DATASET_DIR))

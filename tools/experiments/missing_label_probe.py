@@ -149,7 +149,8 @@ def write_contact_sheets(report: dict, dataset_dir: pathlib.Path, split: str,
             x0, y0 = col * thumb, row * (thumb + padding)
             path = image_dir / f"{entry['stem']}.jpg"
             if not path.is_file():
-                matches = list(image_dir.glob(f"{entry['stem']}.*"))
+                matches = [candidate for candidate in image_dir.glob(f"{entry['stem']}.*")
+                           if candidate.suffix.lower() in common.IMAGE_EXTENSIONS]
                 if not matches:
                     continue
                 path = matches[0]

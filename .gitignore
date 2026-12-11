@@ -40,7 +40,9 @@ dist/
 
 # Experiment artifacts: checkpoints, plots, cached predictions, reports.
 # The committed evidence is experiments/{configs,records,summary.csv}.
-experiments/runs/
+# No trailing slash: on the training runtime `runs` is a symlink to Drive, and
+# `runs/` only matches a real directory, which left the clone permanently dirty.
+experiments/runs
 reports/
 
 # Editors / OS

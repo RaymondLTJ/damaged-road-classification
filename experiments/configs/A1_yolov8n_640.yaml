@@ -1,9 +1,10 @@
 id: A1
-hypothesis: "Reproduce the v1 baseline under the shared 60-epoch screen config."
+hypothesis: "Reproduce the v1 baseline under the shared 50-epoch screen config."
 notes: >
   Same model family and resolution as the first run, but with a fixed optimizer,
   fixed seed, and a low-mosaic recipe. Everything else changes with A2/A3, so
-  this is the reference point for the architecture screen.
+  this is the reference point for the architecture screen. It is NOT expected to
+  beat v1, which trained for 90+ epochs; only A1 vs A2 vs A3 is a fair comparison.
 model: yolov8n.pt
 data: datasets/rddc-id2024/yolo-rddc2024id/dataset.yaml
 gt_dataset: datasets/rddc-id2024/yolo-rddc2024id

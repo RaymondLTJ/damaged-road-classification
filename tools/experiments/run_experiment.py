@@ -170,6 +170,64 @@ def evaluate_checkpoints(config: dict, training: dict) -> tuple[dict, dict]:
                      "checkpoint": str(training["best"] if chosen[0] == "best" else last)}
 
 
+def evaluate_only(config_path: pathlib.Path, *, best: pathlib.Path | str | None = None,
+                  last: pathlib.Path | str | None = None) -> dict:
+    """Score an existing checkpoint and write the record, without retraining.
+
+    This exists because training and scoring are separate risks: a run can spend
+    hours producing a usable checkpoint and then fail in the evaluator (a bad
+    image index, a missing dependency, a full disk). Throwing the checkpoint away
+    and retraining would waste the GPU hours that were already spent.
+
+    The previous record is kept so training time and any earlier failure stay
+    visible in the record that this call produces.
+    """
+    config = load_config(config_path)
+    experiment_id = str(config["id"])
+    previous: dict = {}
+    path = record_path(experiment_id)
+    if path.is_file():
+        previous = common.read_json(path)
+
+    project = _resolve(config.get("project", "experiments/runs"))
+    name = str(config.get("name") or experiment_id)
+    best = pathlib.Path(best) if best else project / name / "weights" / "best.pt"
+    last = pathlib.Path(last) if last else project / name / "weights" / "last.pt"
+    if not best.is_file():
+        raise FileNotFoundError(
+            f"no checkpoint at {best}; train first or pass --best"
+        )
+
+    metrics, selection = evaluate_checkpoints(config, {"best": best, "last": last})
+    commit, dirty = _git()
+    record = dict(previous)
+    record.update({
+        "id": experiment_id,
+        "config": config,
+        "config_hash": _config_hash(config),
+        "git_commit": commit,
+        "git_dirty": dirty,
+        "metrics": metrics,
+        "best_checkpoint": str(best),
+        "weights_mb": best.stat().st_size / 1_000_000,
+        "status": "completed",
+        "evaluated_without_training": True,
+        **selection,
+    })
+    if previous.get("status") == "failed":
+        record["previous_failure"] = {
+            "error": previous.get("error"),
+            "at": previous.get("finished_at"),
+        }
+    record.pop("error", None)
+    record.pop("traceback", None)
+    record["finished_at"] = common.utc_now()
+
+    common.write_json(path, common.round_floats(record))
+    rebuild_summary()
+    return record
+
+
 def evaluate(config: dict, best: pathlib.Path) -> dict:
     from . import taxonomy_eval
 

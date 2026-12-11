@@ -124,14 +124,21 @@ if not (dataset / "dataset.yaml").is_file():
 
 !python -m tools.experiments.cli package --remap --dataset {DATASET_DIR}
 
-counts = {split: len(list((dataset / "images" / split).iterdir()))
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+counts = {split: sum(1 for path in (dataset / "images" / split).iterdir()
+                     if path.is_file() and path.suffix.lower() in IMAGE_EXT)
           for split in EXPECTED_IMAGES}
 print("images:", counts)
 assert counts == EXPECTED_IMAGES, "dataset is incomplete"
+# After a `cache: disk` training run Ultralytics leaves <stem>.npy files next to
+# the images. They are expected, and they are not images.
+stray = sum(1 for split in EXPECTED_IMAGES
+            for path in (dataset / "images" / split).iterdir()
+            if path.is_file() and path.suffix.lower() not in IMAGE_EXT)
+print("non-image files in images/ (ignored):", stray)
 print("ok")
 """
-    ),
-    code(
+    ),    code(
         """
 # @title 5. Keep checkpoints on Drive, so a disconnect cannot lose the run
 !mkdir -p {DRIVE_ROOT}/experiments/runs
@@ -183,7 +190,18 @@ for experiment in EXPERIMENTS:
     ),
     code(
         """
-# @title 9. Results table
+# @title 9. If training finished but scoring failed, re-score without retraining
+# Training and scoring are separate risks. A crash in the evaluator must not
+# cost the GPU hours that already produced a checkpoint.
+import glob
+for experiment in EXPERIMENTS:
+    matches = sorted(glob.glob(f"experiments/configs/{experiment}_*.yaml"))
+    !python -m tools.experiments.cli evaluate --config {matches[0]}
+"""
+    ),
+    code(
+        """
+# @title 10. Results table
 import pandas as pd
 pd.set_option("display.width", 200)
 summary = pd.read_csv("experiments/summary.csv")
@@ -193,7 +211,7 @@ summary[["id", "status", "model", "imgsz", "map50", "map50_95", "precision",
     ),
     code(
         """
-# @title 10. Copy the evidence back (records are tiny; weights stay on Drive)
+# @title 11. Copy the evidence back (records are tiny; weights stay on Drive)
 import pathlib, shutil
 
 backup = pathlib.Path(f"{DRIVE_ROOT}/experiments/records-backup")

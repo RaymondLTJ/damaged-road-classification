@@ -132,6 +132,31 @@ def test_match_at_threshold_categories() -> None:
     assert result["counts"]["fn"] == 2
 
 
+def test_ground_truth_loading_ignores_disk_cache_files(tmp_path) -> None:
+    """Regression: `cache: disk` writes <stem>.npy beside <stem>.jpg and crashed
+    evaluation with UnidentifiedImageError on the .npy file."""
+    from PIL import Image
+
+    from tools.experiments import error_analysis
+
+    dataset = tmp_path / "datasets" / "yolo"
+    splits = tmp_path / "splits"
+    (dataset / "images" / "val").mkdir(parents=True)
+    (dataset / "labels" / "val").mkdir(parents=True)
+    splits.mkdir()
+    Image.new("RGB", (32, 32), "gray").save(dataset / "images" / "val" / "10.png")
+    (dataset / "images" / "val" / "10.npy").write_bytes(b"\x93NUMPY not an image")
+    (dataset / "labels" / "val" / "10.txt").write_text("0 0.5 0.5 0.25 0.25\n", encoding="utf-8")
+    (splits / "val.txt").write_text("10.png\n", encoding="utf-8")
+
+    stems, paths, image_ids, ground_truth = error_analysis._load_ground_truth(
+        dataset, "val", splits
+    )
+    assert stems == ["10"]
+    assert paths["10"].name == "10.png"
+    assert len(ground_truth[image_ids["10"]]) == 1
+
+
 def test_match_at_threshold_duplicate() -> None:
     gt = {1: [(0, (0, 0, 10, 10))]}
     dets = [

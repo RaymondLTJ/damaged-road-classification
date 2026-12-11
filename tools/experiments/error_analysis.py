@@ -58,8 +58,7 @@ def _load_ground_truth(dataset_dir: pathlib.Path, split: str,
     from PIL import Image
 
     members = common.read_split_list(splits_dir / f"{split}.txt")
-    image_dir = dataset_dir / "images" / split
-    paths = {path.stem: path for path in sorted(image_dir.iterdir()) if path.is_file()}
+    paths = common.image_index(dataset_dir, split)
     stems = [pathlib.Path(name).stem for name in members]
     stems = [stem for stem in stems if stem in paths]
     ground_truth: dict[int, list[tuple[int, tuple[float, float, float, float]]]] = {}

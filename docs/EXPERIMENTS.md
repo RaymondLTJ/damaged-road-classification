@@ -85,8 +85,11 @@ Why this recipe differs from v1: `mosaic: 0.2` with `close_mosaic: 10` instead
 of the default 1.0, `mixup: 0` and `copy_paste: 0`. v1 peaked late (epoch 73 of
 93) which is consistent with heavy mosaic slowing convergence on a dataset whose
 objects are long, thin, and often already partially occluded. This is a
-hypothesis under test, not an established fact; A1 is the run that tests it
-against the v1 validation number.
+hypothesis under test, not an established fact.
+
+A1 is not expected to beat v1's 0.258 validation mAP50: it trains for 50 epochs
+where v1 trained for 90+. The only comparison that means anything at this stage
+is A1 vs A2 vs A3, which share the epoch budget.
 
 Augmentation ratio note: `scale: 0.5` and the low mosaic keep more of each
 crack's original geometry, which matters because crack aspect ratio p90 ≈ 7 and
@@ -180,6 +183,13 @@ python -m tools.experiments.cli summary
 
 `experiments/records/*.json` and `experiments/summary.csv` are the only files
 that need to come back into Git. Weights stay on Drive.
+
+If training finished but scoring failed, the checkpoint is not wasted — re-score
+it without retraining, and keep the hours that produced it:
+
+```bash
+python -m tools.experiments.cli evaluate --config experiments/configs/A1_yolov8n_640.yaml
+```
 
 Two things the smoke command catches that would otherwise cost GPU hours: a
 training key Ultralytics silently ignores or rejects, and a dataset path that

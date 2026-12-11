@@ -18,6 +18,11 @@ import numpy as np
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_DATASET_DIR = REPO_ROOT / "datasets" / "rddc-id2024" / "yolo-rddc2024id"
+
+# Extensions treated as decodable images when scanning a dataset directory.
+# Anything else (notably the `.npy` cache files Ultralytics writes when
+# `cache: disk` is set) must be ignored rather than treated as an image.
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 DEFAULT_SPLITS_DIR = REPO_ROOT / "splits" / "rddc2024id" / "p1_dhash"
 DEFAULT_RAW_AUDIT = REPO_ROOT / "datasets" / "rddc-id2024" / "derived" / "audit" / "rddc2024id.json"
 DEFAULT_TRIAGE = REPO_ROOT / "datasets" / "rddc-id2024" / "derived" / "triage" / "rddc2024id.json"
@@ -173,7 +178,18 @@ def read_labels(dataset_dir: pathlib.Path, split: str) -> dict[str, list[LabelBo
 
 
 def image_index(dataset_dir: pathlib.Path, split: str) -> dict[str, pathlib.Path]:
-    return {path.stem: path for path in sorted((dataset_dir / "images" / split).iterdir()) if path.is_file()}
+    """stem -> image path, ignoring everything that is not an image.
+
+    Ultralytics with ``cache: disk`` writes ``<stem>.npy`` next to each image, and
+    ``.npy`` sorts after ``.jpg`` in the same directory. A stem-keyed index built
+    from *every* file therefore silently replaces the image with its cache file,
+    which is not decodable as an image.
+    """
+    index: dict[str, pathlib.Path] = {}
+    for path in sorted((dataset_dir / "images" / split).iterdir()):
+        if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS:
+            index[path.stem] = path
+    return index
 
 
 def dataset_names(dataset_dir: pathlib.Path) -> dict[int, str]:

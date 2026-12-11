@@ -19,8 +19,13 @@ from . import common
 SPLITS = ("train", "val", "test")
 
 
-def _count(path: pathlib.Path) -> int:
-    return sum(1 for entry in path.iterdir() if entry.is_file()) if path.is_dir() else 0
+def _count(path: pathlib.Path, extensions: tuple[str, ...] | None = None) -> int:
+    if not path.is_dir():
+        return 0
+    if extensions is None:
+        return sum(1 for entry in path.iterdir() if entry.is_file())
+    return sum(1 for entry in path.iterdir()
+               if entry.is_file() and entry.suffix.lower() in extensions)
 
 
 def build(dataset_dir: pathlib.Path, out_zip: pathlib.Path) -> dict:
@@ -33,7 +38,8 @@ def build(dataset_dir: pathlib.Path, out_zip: pathlib.Path) -> dict:
         raise FileNotFoundError(f"{manifest_path} not found; rebuild the dataset first")
 
     counts = {
-        "images": {split: _count(dataset_dir / "images" / split) for split in SPLITS},
+        "images": {split: _count(dataset_dir / "images" / split, common.IMAGE_EXTENSIONS)
+                   for split in SPLITS},
         "labels": {split: _count(dataset_dir / "labels" / split) for split in SPLITS},
     }
 
@@ -49,8 +55,11 @@ def build(dataset_dir: pathlib.Path, out_zip: pathlib.Path) -> dict:
                 if not folder.is_dir():
                     continue
                 for file in sorted(folder.iterdir()):
-                    if file.is_file():
-                        archive.write(file, arcname=f"{kind}/{split}/{file.name}")
+                    if not file.is_file():
+                        continue
+                    if kind == "images" and file.suffix.lower() not in common.IMAGE_EXTENSIONS:
+                        continue  # e.g. the .npy cache files `cache: disk` writes
+                    archive.write(file, arcname=f"{kind}/{split}/{file.name}")
         # Hash the archive after closing, in one pass, to keep memory flat.
     with out_zip.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
