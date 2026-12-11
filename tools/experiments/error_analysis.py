@@ -44,6 +44,46 @@ SWEEP = [round(float(value), 3) for value in np.concatenate([
     np.arange(0.05, 0.95, 0.025),
 ])]
 
+# Images per prediction call. Bounds peak memory and gives visible progress on a
+# 921-image split without changing any result.
+EVAL_CHUNK = 128
+
+
+def _release_cuda() -> None:
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
+
+
+def _is_oom(exc: BaseException) -> bool:
+    return "out of memory" in str(exc).lower()
+
+
+def _on_cpu(device) -> bool:
+    """Only an explicit CPU target counts; ``""``/``None`` lets Ultralytics pick CUDA."""
+    return str(device).strip().lower() == "cpu"
+
+
+def _translate_oom(exc: BaseException) -> str:
+    """Turn a CUDA OOM traceback into something actionable."""
+    text = str(exc)
+    if not _is_oom(exc):
+        return text
+    return (
+        "CUDA out of memory while scoring. The GPU is usually shared with another "
+        "process — check `nvidia-smi` and stop any leftover training kernel, or "
+        "restart the runtime — or the evaluation image size is too large for the "
+        "free memory. Rerun with `--device cpu` to finish scoring on CPU; the "
+        "numbers are identical, only the wall-clock time changes."
+    )
+
 
 @dataclasses.dataclass
 class Prediction:
@@ -76,6 +116,73 @@ def _load_ground_truth(dataset_dir: pathlib.Path, split: str,
     return stems, paths, image_ids, ground_truth
 
 
+def _predict_paths(model, paths, image_ids: dict[str, int], *, imgsz: int, conf: float,
+                   iou_nms: float, max_det: int, device) -> dict[int, list[dict]]:
+    """Score ``paths`` in bounded chunks, falling back to CPU on CUDA OOM.
+
+    Two things this has to survive, both seen in practice:
+
+    * ``predict`` inherits the *training* ``batch`` stored in the checkpoint, so
+      the warmup step allocates a full training batch. That fails on a GPU that
+      is shared with a notebook kernel still holding a trained model.
+    * The chunk therefore has to be small, and a chunk that still does not fit
+      has to be retried on CPU rather than aborting the run. Scoring on CPU
+      computes the same numbers, only slower, so a shared GPU must not cost the
+      already-spent training hours.
+    """
+    raw: dict[int, list[dict]] = {}
+    current = device
+    start = 0
+    while start < len(paths):
+        chunk = paths[start:start + EVAL_CHUNK]
+        try:
+            results = model.predict(
+                source=[str(path) for path in chunk],
+                imgsz=imgsz,
+                conf=conf,
+                iou=iou_nms,
+                max_det=max_det,
+                device=current,
+                stream=True,
+                verbose=False,
+                batch=1,
+            )
+            for result in results:
+                stem = pathlib.Path(result.path).stem
+                image_id = image_ids[stem]
+                detections: list[dict] = []
+                if result.boxes is not None and len(result.boxes):
+                    boxes = result.boxes.xyxy.cpu().numpy()
+                    scores = result.boxes.conf.cpu().numpy()
+                    classes = result.boxes.cls.cpu().numpy().astype(int)
+                    for box, score, class_id in zip(boxes, scores, classes):
+                        detections.append({
+                            "image_id": image_id,
+                            "class_id": int(class_id),
+                            "score": float(score),
+                            "box": tuple(float(v) for v in box),
+                        })
+                raw[image_id] = detections
+        except RuntimeError as exc:
+            if not _is_oom(exc) or _on_cpu(current):
+                raise RuntimeError(_translate_oom(exc)) from exc
+            print("  CUDA out of memory; re-scoring this and the remaining images "
+                  "on CPU (same numbers, slower)", flush=True)
+            _release_cuda()
+            try:
+                model.to("cpu")
+                model.predictor = None  # rebuild the predictor with the new device
+            except Exception:
+                pass
+            current = "cpu"
+            continue  # retry the same chunk; partial results are overwritten
+        start += len(chunk)
+        _release_cuda()
+        if len(paths) > EVAL_CHUNK:
+            print(f"  scored {min(start, len(paths))}/{len(paths)}", flush=True)
+    return raw
+
+
 def predict_split(
     model_path: pathlib.Path | str,
     dataset_dir: pathlib.Path = common.DEFAULT_DATASET_DIR,
@@ -104,35 +211,12 @@ def predict_split(
     mapping = names_to_ids(names)
     needs_collapse = any(name in common.NATIVE_CLASSES for name in names.values())
 
-    raw: dict[int, list[dict]] = {}
     only = [paths[stem] for stem in stems]
     started = time.perf_counter()
-    results = model.predict(
-        source=[str(path) for path in only],
-        imgsz=imgsz,
-        conf=conf,
-        iou=iou_nms,
-        max_det=max_det,
-        device=device,
-        stream=True,
-        verbose=False,
+    raw = _predict_paths(
+        model, only, image_ids,
+        imgsz=imgsz, conf=conf, iou_nms=iou_nms, max_det=max_det, device=device,
     )
-    for result in results:
-        stem = pathlib.Path(result.path).stem
-        image_id = image_ids[stem]
-        detections: list[dict] = []
-        if result.boxes is not None and len(result.boxes):
-            boxes = result.boxes.xyxy.cpu().numpy()
-            scores = result.boxes.conf.cpu().numpy()
-            classes = result.boxes.cls.cpu().numpy().astype(int)
-            for box, score, class_id in zip(boxes, scores, classes):
-                detections.append({
-                    "image_id": image_id,
-                    "class_id": int(class_id),
-                    "score": float(score),
-                    "box": tuple(float(v) for v in box),
-                })
-        raw[image_id] = detections
     inference_seconds = time.perf_counter() - started
 
     if needs_collapse:

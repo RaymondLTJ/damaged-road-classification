@@ -191,6 +191,13 @@ it without retraining, and keep the hours that produced it:
 python -m tools.experiments.cli evaluate --config experiments/configs/A1_yolov8n_640.yaml
 ```
 
+Scoring is built to survive a busy GPU: it predicts one image at a time in
+chunks (never inheriting the checkpoint's training batch size) and, if a chunk
+still hits CUDA out of memory, re-scores that chunk and the rest on CPU and says
+so. The numbers are identical either way; only the wall-clock time changes. Add
+`--device cpu` to go straight to CPU when the GPU is still holding a training
+kernel, or restart the Colab runtime to get the GPU back.
+
 Two things the smoke command catches that would otherwise cost GPU hours: a
 training key Ultralytics silently ignores or rejects, and a dataset path that
 does not resolve on the other machine.

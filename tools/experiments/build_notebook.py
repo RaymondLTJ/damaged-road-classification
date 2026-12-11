@@ -56,6 +56,7 @@ the cells, the GPU runs the jobs, and the numbers land in
         """
 # @title 1. What to run, and where things live
 EXPERIMENTS = ["A1"]            # ["A1"]  ->  ["A2"]  ->  ["A3"]; or all three at once
+EVAL_DEVICE = "0"               # set to "cpu" if scoring reports CUDA out of memory
 DRIVE_ROOT = "/content/drive/MyDrive/roadwatch"
 REPO_URL   = "https://github.com/RaymondLTJ/damaged-road-classification.git"
 REPO_DIR   = "/content/roadwatch"
@@ -193,10 +194,12 @@ for experiment in EXPERIMENTS:
 # @title 9. If training finished but scoring failed, re-score without retraining
 # Training and scoring are separate risks. A crash in the evaluator must not
 # cost the GPU hours that already produced a checkpoint.
+# If the GPU is still busy with a finished training kernel, scoring falls back
+# to CPU by itself; EVAL_DEVICE = "cpu" skips the fallback.
 import glob
 for experiment in EXPERIMENTS:
     matches = sorted(glob.glob(f"experiments/configs/{experiment}_*.yaml"))
-    !python -m tools.experiments.cli evaluate --config {matches[0]}
+    !python -m tools.experiments.cli evaluate --config {matches[0]} --device {EVAL_DEVICE}
 """
     ),
     code(
@@ -245,7 +248,7 @@ A gain counts only if it clears the validation noise floor (~0.015 mAP50):
 Both below the floor means architecture is not the lever, and the next runs are
 `T1` (five-class taxonomy) and `D1` (add the 1,219 recovered images).
 
-Send back `experiments/summary.csv` (or the zip from cell 10) and the next step
+Send back `experiments/summary.csv` (or the zip from cell 11) and the next step
 is decided from measured numbers, not guesses.
 """
     ),

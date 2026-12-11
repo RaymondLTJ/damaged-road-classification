@@ -1,0 +1,73 @@
+{
+ "id": "A1",
+ "hypothesis": "Reproduce the v1 baseline under the shared 60-epoch screen config.",
+ "notes": "Same model family and resolution as the first run, but with a fixed optimizer, fixed seed, and a low-mosaic recipe. Everything else changes with A2/A3, so this is the reference point for the architecture screen.\n",
+ "config_path": "experiments/configs/A1_yolov8n_640.yaml",
+ "config": {
+  "id": "A1",
+  "hypothesis": "Reproduce the v1 baseline under the shared 60-epoch screen config.",
+  "notes": "Same model family and resolution as the first run, but with a fixed optimizer, fixed seed, and a low-mosaic recipe. Everything else changes with A2/A3, so this is the reference point for the architecture screen.\n",
+  "model": "yolov8n.pt",
+  "data": "datasets/rddc-id2024/yolo-rddc2024id/dataset.yaml",
+  "gt_dataset": "datasets/rddc-id2024/yolo-rddc2024id",
+  "project": "experiments/runs",
+  "name": "A1_yolov8n_640",
+  "train": {
+   "epochs": 50,
+   "imgsz": 640,
+   "batch": 16,
+   "device": 0,
+   "workers": 2,
+   "optimizer": "AdamW",
+   "lr0": 0.0017,
+   "lrf": 0.01,
+   "momentum": 0.937,
+   "weight_decay": 0.0005,
+   "warmup_epochs": 1.0,
+   "patience": 15,
+   "seed": 42,
+   "deterministic": true,
+   "cache": "disk",
+   "mosaic": 0.2,
+   "close_mosaic": 10,
+   "mixup": 0.0,
+   "copy_paste": 0.0,
+   "scale": 0.5,
+   "save_period": 10,
+   "plots": true
+  },
+  "eval": {
+   "mode": "taxonomy",
+   "split": "val",
+   "conf": 0.001,
+   "nms_iou": 0.6
+  }
+ },
+ "config_hash": "98fe66de8a6ba0a32757e192c8e8b185b4aa4d0f0a699e6430dee0252516572c",
+ "git_commit": "86468d9",
+ "git_dirty": true,
+ "started_at": "2026-12-11T14:29:58+00:00",
+ "model": "yolov8n.pt",
+ "data": "datasets/rddc-id2024/yolo-rddc2024id/dataset.yaml",
+ "gt_dataset": "datasets/rddc-id2024/yolo-rddc2024id",
+ "imgsz": 640,
+ "epochs_requested": 50,
+ "seed": 42,
+ "status": "failed",
+ "training_segments": [
+  {
+   "seconds": 4811.4,
+   "resumed": false,
+   "at": "2026-12-11T15:50:12+00:00"
+  }
+ ],
+ "training_seconds": 4811.4,
+ "training_hours": 1.3365,
+ "best_checkpoint": "/content/roadwatch/experiments/runs/A1_yolov8n_640/weights/best.pt",
+ "weights_mb": 6.5071,
+ "parameters": 3138246,
+ "parameters_m": 3.1382,
+ "error": "UnidentifiedImageError: cannot identify image file '/content/roadwatch/datasets/rddc-id2024/yolo-rddc2024id/images/val/10.npy'",
+ "traceback": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.13/dist-packages/ultralytics/utils/patches.py\", line 98, in image_open\n    return _image_open(filename, *args, **kwargs)\n  File \"/usr/local/lib/python3.13/dist-packages/PIL/Image.py\", line 3730, in open\n    raise UnidentifiedImageError(msg)\nPIL.UnidentifiedImageError: cannot identify image file '/content/roadwatch/datasets/rddc-id2024/yolo-rddc2024id/images/val/10.npy'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/content/roadwatch/tools/experiments/run_experiment.py\", line 341, in run\n    metrics, selection = evaluate_checkpoints(config, training)\n                         ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^\n  File \"/content/roadwatch/tools/experiments/run_experiment.py\", line 156, in evaluate_checkpoints\n    best_metrics = evaluate(config, training[\"best\"])\n  File \"/content/roadwatch/tools/experiments/run_experiment.py\", line 183, in evaluate\n    return taxonomy_eval.run(\n           ~~~~~~~~~~~~~~~~~^\n        best,\n        ^^^^^\n    ...<7 lines>...\n        nms_iou=float(eval_cfg.get(\"nms_iou\", 0.6)),\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/content/roadwatch/tools/experiments/taxonomy_eval.py\", line 32, in run\n    names, ground_truth, detections, collapsed, id_to_stem, inference_seconds = predict_split(\n                                                                                ~~~~~~~~~~~~~^\n        model_path, gt_dataset, split, imgsz=imgsz, conf=conf, iou_nms=iou_nms,\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n        device=device, collapse_nms=nms_iou, limit=limit,\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/content/roadwatch/tools/experiments/error_analysis.py\", line 97, in predict_split\n    stems, paths, image_ids, ground_truth = _load_ground_truth(dataset_dir, split, splits_dir)\n                                            ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/roadwatch/tools/experiments/error_analysis.py\", line 69, in _load_ground_truth\n    with Image.open(paths[stem]) as image:\n         ~~~~~~~~~~^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.13/dist-packages/ultralytics/utils/patches.py\", line 107, in image_open\n    return _image_open(filename, *args, **kwargs)\n  File \"/usr/local/lib/python3.13/dist-packages/PIL/Image.py\", line 3730, in open\n    raise UnidentifiedImageError(msg)\nPIL.UnidentifiedImageError: cannot identify image file '/content/roadwatch/datasets/rddc-id2024/yolo-rddc2024id/images/val/10.npy'\n",
+ "finished_at": "2026-12-11T15:50:13+00:00"
+}

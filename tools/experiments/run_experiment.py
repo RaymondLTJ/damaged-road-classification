@@ -134,6 +134,13 @@ def _train(config: dict, resume: bool) -> dict:
             f"training finished but no checkpoint exists at {best}; "
             "check the `project`/`name` values in the config"
         )
+    # Free the trainer and its cached blocks before the scoring pass that runs in
+    # this same process, otherwise scoring starts on a GPU that is still full of
+    # training activations and has to fall back to CPU.
+    del model
+    from . import error_analysis
+
+    error_analysis._release_cuda()
     return {
         "run_dir": run_dir,
         "best": best,
@@ -144,7 +151,8 @@ def _train(config: dict, resume: bool) -> dict:
     }
 
 
-def evaluate_checkpoints(config: dict, training: dict) -> tuple[dict, dict]:
+def evaluate_checkpoints(config: dict, training: dict,
+                         device: str | None = None) -> tuple[dict, dict]:
     """Score ``best.pt`` and ``last.pt`` on the *two-class* validation split.
 
     Ultralytics picks ``best.pt`` with its own five-class fitness when the model
@@ -152,12 +160,18 @@ def evaluate_checkpoints(config: dict, training: dict) -> tuple[dict, dict]:
     checkpoints through the same two-class harness and taking the higher one
     makes selection match the product objective. Both scores are recorded so
     the choice stays visible.
+
+    ``device`` overrides the config's evaluation device, so a GPU that is still
+    busy with a training kernel does not block scoring.
     """
-    best_metrics = evaluate(config, training["best"])
+    evaluation_config = config
+    if device:
+        evaluation_config = {**config, "eval": {**config.get("eval", {}), "device": device}}
+    best_metrics = evaluate(evaluation_config, training["best"])
     candidates = {"best": best_metrics}
     last = training.get("last")
     if last is not None and pathlib.Path(last).is_file():
-        candidates["last"] = evaluate(config, last)
+        candidates["last"] = evaluate(evaluation_config, last)
     chosen = max(candidates.items(), key=lambda item: item[1].get("map50") or 0.0)
     metrics = dict(chosen[1])
     metrics["selected_weights"] = chosen[0]
@@ -171,7 +185,8 @@ def evaluate_checkpoints(config: dict, training: dict) -> tuple[dict, dict]:
 
 
 def evaluate_only(config_path: pathlib.Path, *, best: pathlib.Path | str | None = None,
-                  last: pathlib.Path | str | None = None) -> dict:
+                  last: pathlib.Path | str | None = None,
+                  device: str | None = None) -> dict:
     """Score an existing checkpoint and write the record, without retraining.
 
     This exists because training and scoring are separate risks: a run can spend
@@ -198,7 +213,7 @@ def evaluate_only(config_path: pathlib.Path, *, best: pathlib.Path | str | None 
             f"no checkpoint at {best}; train first or pass --best"
         )
 
-    metrics, selection = evaluate_checkpoints(config, {"best": best, "last": last})
+    metrics, selection = evaluate_checkpoints(config, {"best": best, "last": last}, device=device)
     commit, dirty = _git()
     record = dict(previous)
     record.update({

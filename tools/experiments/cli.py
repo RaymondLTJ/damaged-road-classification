@@ -168,6 +168,7 @@ def cmd_evaluate(args) -> int:
         pathlib.Path(args.config),
         best=args.best,
         last=args.last,
+        device=args.device,
     )
     metrics = record.get("metrics") or {}
     print(f"{record['id']}: {record['status']} "
@@ -298,6 +299,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--config", required=True)
     p.add_argument("--best", default=None)
     p.add_argument("--last", default=None)
+    p.add_argument("--device", default=None,
+                   help="override the evaluation device, e.g. cpu when the GPU is busy")
     p.set_defaults(func=cmd_evaluate)
 
     p = sub.add_parser("diagnostics", help="compose docs/DIAGNOSTICS.md")

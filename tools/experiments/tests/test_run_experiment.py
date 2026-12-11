@@ -126,7 +126,7 @@ def test_evaluate_only_scores_an_existing_checkpoint(tmp_path, monkeypatch) -> N
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
 
     monkeypatch.setattr(run_experiment, "evaluate_checkpoints",
-                        lambda cfg, training: ({"map50": 0.31, "map50_95": 0.12,
+                        lambda cfg, training, device=None: ({"map50": 0.31, "map50_95": 0.12,
                                                 "precision_at_best_f1": 0.4,
                                                 "recall_at_best_f1": 0.3,
                                                 "selected_weights": "best"},
@@ -166,7 +166,7 @@ def test_evaluate_only_keeps_the_earlier_failure_and_training_time(tmp_path, mon
     }), encoding="utf-8")
 
     monkeypatch.setattr(run_experiment, "evaluate_checkpoints",
-                        lambda cfg, training: ({"map50": 0.3, "map50_95": 0.1},
+                        lambda cfg, training, device=None: ({"map50": 0.3, "map50_95": 0.1},
                                                {"weights_chosen": "best", "checkpoint": "x"}))
     monkeypatch.setattr(run_experiment.common, "EXPERIMENTS_DIR", tmp_path / "experiments")
 
