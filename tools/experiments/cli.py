@@ -190,6 +190,38 @@ def cmd_summary(args) -> int:
     return 0
 
 
+def cmd_package(args) -> int:
+    from . import package_dataset
+
+    if args.remap:
+        path = package_dataset.remap(pathlib.Path(args.dataset))
+        print(f"remapped {path}")
+        return 0
+    result = package_dataset.build(pathlib.Path(args.dataset), pathlib.Path(args.out))
+    print(f"archive: {result['archive']}")
+    print(f"bytes:   {result['bytes']:,} ({result['bytes'] / 1e9:.2f} GB)")
+    print(f"sha256:  {result['sha256']}")
+    print(f"images:  {result['counts']['images']}")
+    print(f"labels:  {result['counts']['labels']}")
+    return 0
+
+
+def cmd_smoke(args) -> int:
+    from . import smoke_test
+
+    record = smoke_test.run(epochs=args.epochs, imgsz=args.imgsz, device=args.device)
+    metrics = record.get("metrics") or {}
+    print(f"status={record['status']}")
+    if record.get("error"):
+        print(f"error: {record['error']}")
+        print((record.get("traceback") or "")[-1500:])
+        return 1
+    print(f"map50={metrics.get('map50')} map50_95={metrics.get('map50_95')} "
+          f"images={metrics.get('images')} selected_weights={metrics.get('selected_weights')}")
+    print(f"record: {record.get('config_path')}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="RoadWatch experiment tooling")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -256,6 +288,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("summary", help="rebuild experiments/summary.csv")
     p.set_defaults(func=cmd_summary)
+
+    p = sub.add_parser("package", help="archive a built dataset for transfer")
+    p.add_argument("--dataset", default=str(common.DEFAULT_DATASET_DIR))
+    p.add_argument("--out", default=str(common.REPO_ROOT / "dist" / "rddc2024id-yolo-2class.zip"))
+    p.add_argument("--remap", action="store_true",
+                   help="rewrite dataset.yaml `path:` to the local directory and exit")
+    p.set_defaults(func=cmd_package)
+
+    p = sub.add_parser("smoke", help="train 2 epochs on a 56-image subset (CPU)")
+    p.add_argument("--epochs", type=int, default=2)
+    p.add_argument("--imgsz", type=int, default=320)
+    p.add_argument("--device", default="cpu")
+    p.set_defaults(func=cmd_smoke)
     return parser
 
 

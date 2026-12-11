@@ -136,22 +136,48 @@ runtime reset.
 
 ## 7. Colab runbook
 
-```bash
-# 1. clone the repository at the pinned commit and mount Drive
-git clone <repo> roadwatch && cd roadwatch
-# 2. dataset: upload or rebuild datasets/rddc-id2024/yolo-rddc2024id
-#    (the built dataset is git-ignored on purpose)
+Two things must be true before a run: the MCP `colab` server must be
+authorized, and the built dataset must be carried over once (it is git-ignored).
 
-# 3. one run at a time, resumable
+```bash
+# 0. verify the plumbing locally before spending GPU time (CPU, ~2 min)
+python -m tools.experiments.cli smoke
+
+# 1. package the built dataset once (2.4 GB, written to dist/, git-ignored)
+python -m tools.experiments.cli package
+#    -> dist/rddc2024id-yolo-2class.zip + sha256 to compare after transfer
+```
+
+Then, on the runtime:
+
+```bash
+# 2. get the code and the data
+git clone <repo> roadwatch && cd roadwatch
+unzip -q /content/drive/MyDrive/roadwatch/rddc2024id-yolo-2class.zip \
+  -d datasets/rddc-id2024/yolo-rddc2024id
+#    the YAML still points at the old Windows path
+python -m tools.experiments.cli package --remap \
+  --dataset datasets/rddc-id2024/yolo-rddc2024id
+
+# 3. keep checkpoints outside the session so a disconnect cannot lose them
+mkdir -p /content/drive/MyDrive/roadwatch/experiments/runs
+ln -s /content/drive/MyDrive/roadwatch/experiments/runs experiments/runs
+
+# 4. one run at a time, resumable
+python -m tools.experiments.cli smoke          # optional GPU sanity check
 python -m tools.experiments.cli train --config experiments/configs/A1_yolov8n_640.yaml
 python -m tools.experiments.cli train --config experiments/configs/A1_yolov8n_640.yaml --resume
 
-# 4. rebuild the comparison table and copy the records back
+# 5. rebuild the comparison table
 python -m tools.experiments.cli summary
 ```
 
 `experiments/records/*.json` and `experiments/summary.csv` are the only files
 that need to come back into Git. Weights stay on Drive.
+
+Two things the smoke command catches that would otherwise cost GPU hours: a
+training key Ultralytics silently ignores or rejects, and a dataset path that
+does not resolve on the other machine.
 
 When a run finishes, also record the operating point the application should use:
 

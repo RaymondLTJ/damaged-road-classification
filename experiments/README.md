@@ -26,6 +26,12 @@ python -m tools.experiments.cli train --config experiments/configs/A1_yolov8n_64
 
 # Rebuild the comparison table
 python -m tools.experiments.cli summary
+
+# Prove the training/eval plumbing on a 56-image subset before spending GPU time
+python -m tools.experiments.cli smoke
+
+# Package the built dataset for transfer (2.4 GB zip + sha256)
+python -m tools.experiments.cli package
 ```
 
 ## Evaluation rules
