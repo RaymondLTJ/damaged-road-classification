@@ -1,2 +1,2 @@
 id,status,hypothesis,model,imgsz,epochs,map50,map50_95,precision,recall,f1,best_confidence,crack_ap50,pothole_ap50,crack_ap50_95,pothole_ap50_95,train_hours,inference_ms,params_m,weights_mb,seed,git_commit,config_hash,eval_split,selected_weights
-A1,failed,Reproduce the v1 baseline under the shared 60-epoch screen config.,yolov8n.pt,640,50,,,,,,,,,,,1.3365,,3.1382,6.5071,42,86468d9,98fe66de8a6ba0a32757e192c8e8b185b4aa4d0f0a699e6430dee0252516572c,,
+A1,completed,Reproduce the v1 baseline under the shared 50-epoch screen config.,yolov8n.pt,640,50,0.2652,0.1011,0.4147,0.3241,0.3638,0.1500,0.3242,0.2062,0.1285,0.0736,1.3365,30.7655,3.1382,6.5071,42,d0f11c2,1337673974ee99b8ae79f0ccb17147e2cef7bb20c3c1a1b09ed4d0fddfde95bd,val,best

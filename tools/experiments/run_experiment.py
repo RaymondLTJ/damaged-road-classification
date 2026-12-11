@@ -218,6 +218,10 @@ def evaluate_only(config_path: pathlib.Path, *, best: pathlib.Path | str | None 
     record = dict(previous)
     record.update({
         "id": experiment_id,
+        # Re-scoring is also where a stale description gets fixed: these two are
+        # copied from the config at training time, so keep them in step with it.
+        "hypothesis": config.get("hypothesis", previous.get("hypothesis", "")),
+        "notes": config.get("notes", previous.get("notes", "")),
         "config": config,
         "config_hash": _config_hash(config),
         "git_commit": commit,

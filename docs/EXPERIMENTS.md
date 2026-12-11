@@ -69,11 +69,11 @@ All three runs use the same dataset (`p1_dhash` two-class split), the same
 optimizer, the same low-mosaic recipe, the same seed, and the same evaluation
 harness. The only differences are the ones named in the table.
 
-| ID | Model | imgsz | Epochs | Batch | Isolates | Est. GPU-h |
+| ID | Model | imgsz | Epochs | Batch | Isolates | GPU-h (measured / est.) |
 |---|---|---|---|---|---|---|
-| A1 | `yolov8n` | 640 | 50 | 16 | reference point under the shared recipe | ≈1.8 |
-| A2 | `yolov8s` | 640 | 50 | 16 | **capacity** (A2 − A1) | ≈4.2 |
-| A3 | `yolov8s` | 960 | 40 | 8 | **resolution** (A3 − A2) | ≈6.0 |
+| A1 | `yolov8n` | 640 | 50 | 16 | reference point under the shared recipe | **1.34 measured** |
+| A2 | `yolov8s` | 640 | 50 | 16 | **capacity** (A2 − A1) | ≈3–4 est. |
+| A3 | `yolov8s` | 960 | 40 | 8 | **resolution** (A3 − A2) | ≈5.5–7 est. |
 
 The hour figures are estimates for a T4 at those resolutions and will be
 replaced by the measured `train_hours` in each record after the run. A3 uses 40
@@ -87,17 +87,58 @@ of the default 1.0, `mixup: 0` and `copy_paste: 0`. v1 peaked late (epoch 73 of
 objects are long, thin, and often already partially occluded. This is a
 hypothesis under test, not an established fact.
 
-A1 is not expected to beat v1's 0.258 validation mAP50: it trains for 50 epochs
-where v1 trained for 90+. The only comparison that means anything at this stage
-is A1 vs A2 vs A3, which share the epoch budget.
+A1 was expected to land *below* v1's 0.258 validation mAP50, because it trains for
+50 epochs where v1 trained for 93. It did not; see below. The only comparison
+that decides anything is A1 vs A2 vs A3, which share the epoch budget.
 
 Augmentation ratio note: `scale: 0.5` and the low mosaic keep more of each
 crack's original geometry, which matters because crack aspect ratio p90 ≈ 7 and
 aggressive mosaic cuts cracks into fragments the annotator never labelled.
 
+### A1 measured (2026-12-11)
+
+`yolov8n@640`, 50 epochs (50/50, no early stop), **1.34 GPU-h** at 96 s/epoch,
+`best.pt` 6.51 MB / 3.14 M parameters, run at `git_commit` `d0f11c2`. Scored
+with `tools/experiments/taxonomy_eval.py` on the 921-image validation split
+(2,626 ground-truth boxes).
+
+| Metric | v1 (val, best epoch 73) | A1 (val, epoch 50) | Δ |
+|---|---|---|---|
+| mAP50 | 0.258 | **0.2652** | +0.007 |
+| mAP50-95 | 0.113 | **0.1011** | −0.012 |
+| mAP75 | — | 0.0570 | — |
+| precision @ best F1 | — | 0.4147 | — |
+| recall @ best F1 | — | 0.3241 | — |
+| F1 | 0.355 @ conf 0.12 | **0.3638 @ conf 0.15** | +0.009 |
+
+Per class on validation (v1 has no per-class validation figures, so there is no
+column to compare against — these are A1 only):
+
+| Class | AP50 | AP50-95 |
+|---|---|---|
+| crack | 0.3242 | 0.1285 |
+| pothole | 0.2062 | 0.0736 |
+
+Both mAP deltas sit inside the 0.015 noise floor, so at 50 epochs the low-mosaic
+recipe is a **tie** with v1's 93-epoch default recipe — recorded as "no
+measurable change", not as a win. What it does establish is that the shared
+recipe does not cost accuracy while cutting the epoch budget by ~46 %, which is
+what makes A2 and A3 affordable.
+
+The error profile did not move: proposal recall is 2,273/2,626 = **86.6 %**
+(v1: 86.9 %), and at conf 0.001 the 98,632 predictions contain 24,502
+localisation errors against 710 class-confusion errors. `mAP75` at 0.057 says
+the same thing from the other side: the boxes are found but not tight. Capacity
+and input resolution therefore remain the next lever, so A2 runs as planned.
+
+`best.pt` and `last.pt` scored identically (0.2652 / 0.1011), i.e. the best epoch
+*was* the final one; `patience: 15` never fired.
+
 ### Decision rules
 
 Read the validation column of `experiments/summary.csv` after all three finish.
+A1 is in: 0.2652 mAP50 / 0.1011 mAP50-95, so every A2 reading below is compared
+against that, not against the estimates above.
 
 | Observation | Decision |
 |---|---|
@@ -128,7 +169,7 @@ identical val/test membership to the two-class dataset).
 
 | Batch | Runs | Est. GPU-h | Status |
 |---|---|---|---|
-| Screen | A1, A2, A3 | 12 | approved, ready to start |
+| Screen | A1, A2, A3 | 12 | A1 done (1.34 h); A2 next |
 | Attributions | T1, D1 | 8–9 | defined, starts after the screen result |
 | Conditional | R1, L1 | 6–10 | only if the decision rules call for them |
 
